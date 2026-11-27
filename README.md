@@ -112,12 +112,13 @@ git_helpers prune-gone-locals                                 # delete local bra
 git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status; use after prune-gone-locals skips squash-merged branches
 git_helpers prune-merged-locals [remote/branch]               # delete local branches whose commits are already in the base branch
 git_helpers cleanup-local-branches [remote/branch]            # delete all gone and merged local branches in one step
-git_helpers rename-branch <new-name>                          # rename the current branch; moves and relinks its worktree directory automatically if one exists
+git_helpers rename-branch <new-name>                          # rename the current branch; moves and relinks its worktree if it sits where create-worktree puts it, otherwise leaves it in place
 ```
 
 **Managing worktrees**
 ```bash
 git_helpers create-worktree <branch> [path] [--base ref]  # create a worktree for a branch; initialise submodules; set upstream tracking if the remote branch exists, otherwise prompt to push
+                                                          # path defaults to ../<repo>-worktrees/<branch-slug> beside the main checkout (for a submodule, beside its checkout); other commands accept worktrees anywhere
                                                           # with --base, creates <branch> fresh from ref (e.g. upstream/development) instead of worktree-ing an existing branch
 git_helpers remove-worktree <branch>                      # remove a worktree and delete its local branch; force-deletes the branch if the remote branch is already gone
 git_helpers prune-worktrees                               # remove all worktrees whose upstream branch has been deleted and delete their local branches

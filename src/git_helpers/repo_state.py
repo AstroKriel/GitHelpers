@@ -125,6 +125,43 @@ def list_worktrees() -> list[dict[str, str]]:
     return worktrees
 
 
+def find_main_worktree_path() -> Path:
+    """
+    Return the path of the main checkout of the repo, from any of its worktrees.
+
+    For a submodule, `git worktree list` gives the git dir under the superproject's `.git/modules/`
+    as the main worktree; the checkout itself is recorded in `core.worktree` of that git dir.
+    """
+    require_repo()
+    cmd_find_common_git_dir = [
+        "git",
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+    ]
+    common_git_dir = Path(
+        manage_shell.query_cmd_and_capture_output(
+            cmd_parts=cmd_find_common_git_dir,
+            raise_error=True,
+        ),
+    )
+    cmd_find_configured_worktree = [
+        "git",
+        "config",
+        "--file",
+        str(common_git_dir / "config"),
+        "--get",
+        "core.worktree",
+    ]
+    configured_worktree = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_find_configured_worktree,
+        raise_error=False,
+    )
+    if configured_worktree != "":
+        return (common_git_dir / configured_worktree).resolve()
+    return Path(list_worktrees()[0]["path"])
+
+
 def branches_with_worktrees() -> set[str]:
     """Return branch names currently checked out in any worktree, including the main one.
 

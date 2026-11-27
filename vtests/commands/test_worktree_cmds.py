@@ -44,6 +44,17 @@ def test_create_worktree_creates_directory(
     assert worktree_path_for(make_repo_, "feature").is_dir()
 
 
+def test_create_worktree_in_submodule_puts_worktree_beside_submodule_checkout(
+    make_repo_with_submodule: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parent_dir, submodule_checkout_path = make_repo_with_submodule
+    monkeypatch.chdir(submodule_checkout_path)
+    git_worktrees.cmd_create_worktree(branch_name="add/feature", base="main")
+    assert worktree_path_for(submodule_checkout_path, "add/feature").is_dir()
+    assert not any((parent_dir / ".git" / "modules").glob("*-worktrees"))
+
+
 def test_create_worktree_sets_upstream_when_remote_branch_exists(
     make_repo_with_remote: tuple[Path, Path],
 ) -> None:
@@ -292,6 +303,39 @@ def test_rename_branch_relinks_submodules(
     submodule_checkout_path = new_worktree_path / "extern" / "library"
     result = vtest_helpers.git(["rev-parse", "--show-toplevel"], cwd=submodule_checkout_path)
     assert Path(result.stdout.strip()).resolve() == submodule_checkout_path.resolve()
+
+
+def test_rename_branch_moves_worktree_in_submodule(
+    make_repo_with_submodule: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, submodule_checkout_path = make_repo_with_submodule
+    monkeypatch.chdir(submodule_checkout_path)
+    git_worktrees.cmd_create_worktree(branch_name="old/name", base="main")
+    old_worktree_path = worktree_path_for(submodule_checkout_path, "old/name")
+    monkeypatch.chdir(old_worktree_path)
+    git_worktrees.cmd_rename_branch(new_name="new/name")
+    new_worktree_path = worktree_path_for(submodule_checkout_path, "new/name")
+    assert not old_worktree_path.exists()
+    assert new_worktree_path.is_dir()
+    vtest_helpers.git(["status"], cwd=new_worktree_path)
+
+
+def test_rename_branch_leaves_worktree_outside_layout_in_place(
+    make_repo_: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    custom_worktree_path = tmp_path / "elsewhere" / "my-worktree"
+    vtest_helpers.git(["worktree", "add", "-b", "old/name", str(custom_worktree_path)], cwd=make_repo_)
+    monkeypatch.chdir(custom_worktree_path)
+    git_worktrees.cmd_rename_branch(new_name="new/name")
+    assert "new/name" in vtest_helpers.local_branches(make_repo_)
+    assert custom_worktree_path.is_dir()
+    assert not worktree_path_for(make_repo_, "new/name").exists()
+    result = vtest_helpers.git(["worktree", "list", "--porcelain"], cwd=make_repo_)
+    assert f"worktree {custom_worktree_path}\n" in result.stdout
+    assert "branch refs/heads/new/name" in result.stdout
 
 
 def test_rename_branch_aborts_when_target_path_exists(

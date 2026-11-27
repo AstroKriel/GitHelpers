@@ -19,9 +19,14 @@ from git_helpers import repo_state
 ##
 
 
-def _get_main_worktree_path() -> pathlib.Path:
-    """Return the path of the main (non-linked) worktree; always index 0 in the worktree list."""
-    return pathlib.Path(repo_state.list_worktrees()[0]["path"])
+def _derive_layout_worktree_path(
+    *,
+    main_worktree_path: pathlib.Path,
+    branch_name: str,
+) -> pathlib.Path:
+    """Return where create-worktree puts a branch: ../<repo-name>-worktrees/<branch-slug>, beside the main checkout."""
+    branch_slug = branch_name.replace("/", "-")
+    return main_worktree_path.parent / f"{main_worktree_path.name}-worktrees" / branch_slug
 
 
 def _list_worktree_changes(
@@ -125,12 +130,12 @@ def cmd_create_worktree(
     repo_state.require_repo()
     if worktree_path is None:
         manage_log.log_task("deriving default worktree path from repo name and branch")
-        ## use the main worktree (index 0) rather than --show-toplevel so the path
-        ## is correct when this command is called from inside a linked worktree.
-        main_worktree = _get_main_worktree_path()
-        repo_name = main_worktree.name
-        branch_slug = branch_name.replace("/", "-")
-        worktree_path = str(main_worktree.parent / f"{repo_name}-worktrees" / branch_slug)
+        main_worktree_path = repo_state.find_main_worktree_path()
+        layout_worktree_path = _derive_layout_worktree_path(
+            main_worktree_path=main_worktree_path,
+            branch_name=branch_name,
+        )
+        worktree_path = str(layout_worktree_path)
     manage_log.log_task("creating worktree")
     if base is None:
         cmd_worktree_add = [
@@ -393,11 +398,11 @@ def cmd_rename_branch(
     *,
     new_name: str,
 ) -> None:
-    """Rename the current branch; move and relink its worktree if one exists.
+    """
+    Rename the current branch; move and relink its worktree if it sits where create-worktree puts it.
 
-    The worktree path is derived by the same convention as create-worktree:
-    ../<repo-name>-worktrees/<new-branch-slug>. Aborts before touching anything
-    if that path already exists on disk.
+    A worktree at ../<repo-name>-worktrees/<old-branch-slug> moves to ../<repo-name>-worktrees/<new-branch-slug>;
+    aborts before touching anything if that path already exists on disk. A worktree anywhere else stays where it is.
     """
     repo_state.require_repo()
     old_name = repo_state.get_attached_branch_name()
@@ -411,12 +416,29 @@ def cmd_rename_branch(
     new_worktree_path: pathlib.Path | None = None
     main_worktree: pathlib.Path | None = None
     if matched_worktree:
-        old_worktree_path = pathlib.Path(matched_worktree["path"])
-        main_worktree = pathlib.Path(worktrees[0]["path"])
-        new_branch_slug = new_name.replace("/", "-")
-        new_worktree_path = main_worktree.parent / f"{main_worktree.name}-worktrees" / new_branch_slug
-        if new_worktree_path.exists():
-            manage_log.exit_with_error(f"target worktree path '{new_worktree_path}' already exists")
+        matched_worktree_path = pathlib.Path(matched_worktree["path"])
+        main_worktree_path = repo_state.find_main_worktree_path()
+        layout_old_worktree_path = _derive_layout_worktree_path(
+            main_worktree_path=main_worktree_path,
+            branch_name=old_name,
+        )
+        if matched_worktree_path.resolve() == layout_old_worktree_path.resolve():
+            old_worktree_path = matched_worktree_path
+            main_worktree = main_worktree_path
+            new_worktree_path = _derive_layout_worktree_path(
+                main_worktree_path=main_worktree_path,
+                branch_name=new_name,
+            )
+            if new_worktree_path.exists():
+                manage_log.exit_with_error(f"target worktree path '{new_worktree_path}' already exists")
+        else:
+            manage_log.log_note(
+                "the worktree on this branch is not where create-worktree puts it, so it stays where it is",
+                items={
+                    "worktree path": matched_worktree_path,
+                    "create-worktree path": layout_old_worktree_path,
+                },
+            )
     manage_log.log_task("renaming branch")
     cmd_branch_rename = ["git", "branch", "-m", old_name, new_name]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_branch_rename)
