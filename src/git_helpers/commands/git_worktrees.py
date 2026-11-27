@@ -121,7 +121,8 @@ def cmd_create_worktree(
     worktree_path: str | None = None,
     base: str | None = None,
 ) -> None:
-    """Create a worktree for a branch, initialising submodules automatically.
+    """
+    Create a worktree for a branch, initialising submodules automatically.
 
     Defaults the path to ../<repo-name>-worktrees/<branch-slug> (sibling of the main checkout).
     When base is given, branch_name is created fresh from it (git refuses if branch_name

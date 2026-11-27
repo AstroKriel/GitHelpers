@@ -18,7 +18,8 @@ from git_helpers import repo_state
 def _diff_color_args(
     word_diff: bool,
 ) -> list[str]:
-    """Return the color-related flags shared by all `git diff` commands.
+    """
+    Return the color-related flags shared by all `git diff` commands.
 
     `--color-words` highlights only the changed tokens inline rather than
     re-flowing the whole line as removed+added; useful for paragraph-per-line

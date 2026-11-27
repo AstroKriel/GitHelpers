@@ -173,7 +173,8 @@ def cmd_prune_merged_locals(
     *,
     base_name: str | None = None,
 ) -> None:
-    """Delete local branches whose commits are fully contained in base_name's history.
+    """
+    Delete local branches whose commits are fully contained in base_name's history.
 
     Excludes any branch with an attached worktree, even if its commits are trivially "merged"
     (e.g. it has no commits ahead of base_name yet): a worktree can hold real, uncommitted or

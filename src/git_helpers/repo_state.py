@@ -92,7 +92,8 @@ def get_remote_names() -> list[str]:
 
 
 def list_worktrees() -> list[dict[str, str]]:
-    """Parse `git worktree list --porcelain` into a list of dicts with path, head, and branch keys.
+    """
+    Parse `git worktree list --porcelain` into a list of dicts with path, head, and branch keys.
 
     Detached and bare worktrees omit the branch key. Index 0 is always the main (non-linked) worktree.
     """
@@ -163,7 +164,8 @@ def find_main_worktree_path() -> Path:
 
 
 def branches_with_worktrees() -> set[str]:
-    """Return branch names currently checked out in any worktree, including the main one.
+    """
+    Return branch names currently checked out in any worktree, including the main one.
 
     A branch checked out in a worktree may have real, uncommitted or untracked work sitting
     in that worktree that no commit-ancestry check (e.g. `git branch --merged`) can see.
