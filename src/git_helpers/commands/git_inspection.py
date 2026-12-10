@@ -405,6 +405,7 @@ def show_diff_last(
     *,
     num_commits: int,
     include_uncommitted: bool = False,
+    name_only: bool = False,
     path: str | None = None,
     word_diff: bool = False,
 ) -> None:
@@ -418,6 +419,8 @@ def show_diff_last(
     else:
         manage_log.log_task(f"showing committed changes over last {num_commits} commits")
         cmd_show_recent_diff = ["git", "diff", *_diff_color_args(word_diff), f"HEAD~{num_commits}", "HEAD"]
+    if name_only:
+        cmd_show_recent_diff.append("--name-only")
     if path:
         cmd_show_recent_diff += ["--", path]
     manage_shell.query_cmd_and_show_output(cmd_parts=cmd_show_recent_diff)

@@ -228,6 +228,10 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             long_arg_name="include-uncommitted",
                             description="also include local, uncommitted changes",
                         ),
+                        cmd_args.FlagArgument(
+                            long_arg_name="name-only",
+                            description="list only the names of the changed files",
+                        ),
                         _PATH_ARG,
                         _WORD_DIFF_FLAG,
                     ],

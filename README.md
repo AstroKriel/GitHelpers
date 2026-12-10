@@ -69,12 +69,12 @@ git_helpers show-commits-on-branch [--base branch] [--show-files-changed] [--no-
 
 **Inspecting changes**
 ```bash
-git_helpers show-commit <commit> [--word-diff]                                                          # show the message and diff introduced by a specific commit
-git_helpers show-commit-info <commit>                                                                   # show the full hash, author date, and subject for a commit; fetches it first if not local
-git_helpers show-diff-uncommitted [--path path] [--word-diff]                                           # show all uncommitted local changes vs HEAD (staged and unstaged)
-git_helpers show-diff-untracked <path> [--word-diff]                                                    # show the diff for an untracked file, as if it were newly added
-git_helpers show-diff-n-commits --num-commits N [--include-uncommitted] [--path path] [--word-diff]     # show changes over the last N commits; add --include-uncommitted to include local changes
-git_helpers show-diff-committed [--base branch] [--name-only] [--no-fetch] [--path path] [--word-diff]  # show committed changes on the current branch vs a base; fetches first (--base must be remote-qualified, e.g. origin/main; default: remote default)
+git_helpers show-commit <commit> [--word-diff]                                                                     # show the message and diff introduced by a specific commit
+git_helpers show-commit-info <commit>                                                                              # show the full hash, author date, and subject for a commit; fetches it first if not local
+git_helpers show-diff-uncommitted [--path path] [--word-diff]                                                      # show all uncommitted local changes vs HEAD (staged and unstaged)
+git_helpers show-diff-untracked <path> [--word-diff]                                                               # show the diff for an untracked file, as if it were newly added
+git_helpers show-diff-n-commits --num-commits N [--include-uncommitted] [--name-only] [--path path] [--word-diff]  # show changes over the last N commits; add --include-uncommitted to include local changes
+git_helpers show-diff-committed [--base branch] [--name-only] [--no-fetch] [--path path] [--word-diff]             # show committed changes on the current branch vs a base; fetches first (--base must be remote-qualified, e.g. origin/main; default: remote default)
 ```
 `--word-diff` highlights only the changed words (i.e. `git diff --color-words`); this is useful for reviewing changes to text rather than code, for example.
 

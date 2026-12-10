@@ -467,6 +467,20 @@ def test_show_diff_last_with_path_scopes_command(
     assert ".commit_counter" in out
 
 
+def test_show_diff_last_name_only_lists_file_names(
+    make_repo_: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    vtest_helpers.make_commits(make_repo_, num_commits=2)
+    git_inspection.show_diff_last(
+        num_commits=2,
+        name_only=True,
+    )
+    captured = capfd.readouterr()
+    assert "--name-only" in captured.err
+    assert captured.out.strip() == ".commit_counter"
+
+
 def test_show_diff_last_exits_on_zero_commits(
     make_repo_: Path,
 ) -> None:
