@@ -475,6 +475,25 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     args=[_BASE_NAME_ARG],
                 ),
                 manage_cli.Command(
+                    name="prune-merged-remotes",
+                    description=
+                    "delete remote branches already merged into the base, including exact squash merges; asks first",
+                    fn=git_branches.cmd_prune_merged_remotes,
+                    args=[_BASE_NAME_ARG],
+                ),
+                manage_cli.Command(
+                    name="delete-remote-branch",
+                    description="delete one branch from its remote, showing its tip commit first; asks first",
+                    fn=git_branches.cmd_delete_remote_branch,
+                    args=[
+                        cmd_args.PositionalArgument(
+                            param_name="remote_branch",
+                            description="the remote branch to delete, e.g. origin/feature",
+                            input_value_type=InputValueTypes.REF,
+                        ),
+                    ],
+                ),
+                manage_cli.Command(
                     name="rename-branch",
                     description=
                     "rename the current branch; moves and relinks its worktree automatically if one exists",

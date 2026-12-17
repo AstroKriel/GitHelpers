@@ -11,6 +11,9 @@ from pathlib import Path
 ## third-party
 import pytest
 
+## personal
+from huginn import _manage_output
+
 ## local
 from git_helpers.commands import git_branches
 from vtests import helpers as vtest_helpers
@@ -279,6 +282,165 @@ def test_cleanup_local_branches_runs_both_passes(
     assert "gone" not in branches
     assert "merged" not in branches
     assert "main" in branches
+
+
+##
+## === REMOTE BRANCH HELPERS
+##
+
+
+def _answer_prompts_with(
+    monkeypatch: pytest.MonkeyPatch,
+    answer: str,
+) -> None:
+    """Make every huginn prompt read `answer`, as if typed."""
+    def read_fixed_answer(
+        question_rendered: str,
+    ) -> str:
+        return answer
+
+    monkeypatch.setattr(_manage_output, "read_answer", read_fixed_answer)
+
+
+def _remote_branches(
+    remote_dir: Path,
+) -> list[str]:
+    """Return the branch names on a bare remote."""
+    result = vtest_helpers.git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], cwd=remote_dir)
+    return result.stdout.strip().splitlines()
+
+
+def _push_branch_with_commit(
+    repo_dir: Path,
+    branch_name: str,
+) -> None:
+    """Create branch_name from main with one commit, push it, and return to main."""
+    vtest_helpers.git(["checkout", "-b", branch_name], cwd=repo_dir)
+    vtest_helpers.make_commit(repo_dir, msg=f"{branch_name} commit", filename=f"{branch_name}.txt")
+    vtest_helpers.git(["push", "-u", "origin", branch_name], cwd=repo_dir)
+    vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
+
+
+##
+## === prune-merged-remotes
+##
+
+
+def test_prune_merged_remotes_deletes_merged_branch(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "merged")
+    vtest_helpers.git(["merge", "merged", "--no-ff", "-m", "merge merged"], cwd=repo_dir)
+    vtest_helpers.git(["push"], cwd=repo_dir)
+    _answer_prompts_with(monkeypatch, "y")
+    git_branches.cmd_prune_merged_remotes(base_name="origin/main")
+    assert _remote_branches(remote_dir) == ["main"]
+
+
+def test_prune_merged_remotes_deletes_squash_merged_branch(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "squashed")
+    vtest_helpers.git(["merge", "--squash", "squashed"], cwd=repo_dir)
+    vtest_helpers.git(["commit", "-m", "squash squashed"], cwd=repo_dir)
+    ## a later commit on main must not hide the squash commit
+    vtest_helpers.make_commit(repo_dir, msg="later work on main")
+    vtest_helpers.git(["push"], cwd=repo_dir)
+    _answer_prompts_with(monkeypatch, "y")
+    git_branches.cmd_prune_merged_remotes(base_name="origin/main")
+    assert _remote_branches(remote_dir) == ["main"]
+
+
+def test_prune_merged_remotes_keeps_branch_edited_before_squash(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "edited")
+    vtest_helpers.git(["merge", "--squash", "edited"], cwd=repo_dir)
+    ## an extra change folded into the squash commit means no commit on main has the branch diff
+    (repo_dir / "edited.txt").write_text("edited while squashing")
+    vtest_helpers.git(["add", "edited.txt"], cwd=repo_dir)
+    vtest_helpers.git(["commit", "-m", "squash edited, with changes"], cwd=repo_dir)
+    vtest_helpers.git(["push"], cwd=repo_dir)
+    _answer_prompts_with(monkeypatch, "y")
+    git_branches.cmd_prune_merged_remotes(base_name="origin/main")
+    assert "edited" in _remote_branches(remote_dir)
+
+
+def test_prune_merged_remotes_keeps_unmerged_branch(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "unmerged")
+    _answer_prompts_with(monkeypatch, "y")
+    git_branches.cmd_prune_merged_remotes(base_name="origin/main")
+    assert sorted(_remote_branches(remote_dir)) == ["main", "unmerged"]
+
+
+def test_prune_merged_remotes_deletes_nothing_without_yes(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "merged")
+    vtest_helpers.git(["merge", "merged", "--no-ff", "-m", "merge merged"], cwd=repo_dir)
+    vtest_helpers.git(["push"], cwd=repo_dir)
+    _answer_prompts_with(monkeypatch, "n")
+    git_branches.cmd_prune_merged_remotes(base_name="origin/main")
+    assert sorted(_remote_branches(remote_dir)) == ["main", "merged"]
+
+
+##
+## === delete-remote-branch
+##
+
+
+def test_delete_remote_branch_deletes_branch(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "unproven")
+    _answer_prompts_with(monkeypatch, "y")
+    git_branches.cmd_delete_remote_branch(remote_branch="origin/unproven")
+    assert _remote_branches(remote_dir) == ["main"]
+
+
+def test_delete_remote_branch_deletes_nothing_without_yes(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    _push_branch_with_commit(repo_dir, "unproven")
+    _answer_prompts_with(monkeypatch, "n")
+    git_branches.cmd_delete_remote_branch(remote_branch="origin/unproven")
+    assert sorted(_remote_branches(remote_dir)) == ["main", "unproven"]
+
+
+def test_delete_remote_branch_refuses_main(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, remote_dir = make_repo_with_remote
+    _answer_prompts_with(monkeypatch, "y")
+    with pytest.raises(SystemExit):
+        git_branches.cmd_delete_remote_branch(remote_branch="origin/main")
+    assert _remote_branches(remote_dir) == ["main"]
+
+
+def test_delete_remote_branch_refuses_missing_branch(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _answer_prompts_with(monkeypatch, "y")
+    with pytest.raises(SystemExit):
+        git_branches.cmd_delete_remote_branch(remote_branch="origin/missing")
 
 
 ## } SCRIPT

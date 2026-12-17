@@ -112,6 +112,8 @@ git_helpers prune-gone-locals                                 # delete local bra
 git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status; use after prune-gone-locals skips squash-merged branches
 git_helpers prune-merged-locals [remote/branch]               # delete local branches whose commits are already in the base branch
 git_helpers cleanup-local-branches [remote/branch]            # delete all gone and merged local branches in one step
+git_helpers prune-merged-remotes [remote/branch]              # delete remote branches already merged into the base, including exact squash merges; lists the rest and asks first
+git_helpers delete-remote-branch <remote/branch>              # delete one branch from its remote, showing its tip commit first so it can be restored; asks first
 git_helpers rename-branch <new-name>                          # rename the current branch; moves and relinks its worktree if it sits where create-worktree puts it, otherwise leaves it in place
 ```
 

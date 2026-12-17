@@ -5,7 +5,7 @@
 ##
 
 ## personal
-from huginn import manage_log, manage_shell
+from huginn import cmd_args, manage_cli, manage_log, manage_shell
 
 ## local
 from git_helpers import repo_state
@@ -188,11 +188,10 @@ def cmd_prune_merged_locals(
     )
 
 
-def _delete_merged_locals(
+def _choose_base_name(
     *,
     base_name: str | None,
-    current_branch_name: str,
-) -> None:
+) -> str:
     manage_log.log_task("choosing the base branch")
     if base_name:
         manage_log.log_outcome(
@@ -217,6 +216,15 @@ def _delete_merged_locals(
             )
     if "/" not in base_name:
         manage_log.exit_with_error("base must be remote-qualified, e.g. origin/main")
+    return base_name
+
+
+def _delete_merged_locals(
+    *,
+    base_name: str | None,
+    current_branch_name: str,
+) -> None:
+    base_name = _choose_base_name(base_name=base_name)
     manage_log.log_task(
         f"finding local branches merged into '{base_name}' (excluding current, main/master, and worktrees)",
     )
@@ -312,6 +320,254 @@ def cmd_cleanup_local_branches(
     manage_log.log_outcome(
         "completed local branch cleanup",
         status=manage_log.OutcomeStatus.SUCCESS,
+    )
+
+
+##
+## === REMOTE BRANCH COMMANDS
+##
+
+PROTECTED_BRANCH_NAMES = {"main", "master"}
+
+
+def _list_remote_branch_names(
+    *,
+    remote_name: str,
+) -> list[str]:
+    ## `refs/remotes/<remote>/` holds one tracking ref per branch on the remote, plus the symbolic
+    ## `HEAD` that points at its default branch.
+    remote_ref_prefix = f"refs/remotes/{remote_name}/"
+    cmd_list_remote_refs = [
+        "git",
+        "for-each-ref",
+        "--format=%(refname)",
+        remote_ref_prefix,
+    ]
+    remote_refs_output = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_list_remote_refs,
+        raise_error=True,
+    )
+    return [
+        _ref_name.removeprefix(remote_ref_prefix)
+        for _ref_name in remote_refs_output.splitlines()
+        if _ref_name != f"{remote_ref_prefix}HEAD"
+    ]
+
+
+def _find_tip_summary(
+    *,
+    ref_name: str,
+) -> str:
+    cmd_show_tip = [
+        "git",
+        "log",
+        "-1",
+        "--format=%H %cs %s",
+        ref_name,
+    ]
+    return manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_show_tip,
+        raise_error=True,
+    )
+
+
+def _branch_is_in_base_history(
+    *,
+    ref_name: str,
+    base_name: str,
+) -> bool:
+    ## `merge-base --is-ancestor` exits 0 when every commit on ref_name is already in base_name,
+    ## as after a merge or a fast-forward.
+    cmd_check_ancestor = [
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        ref_name,
+        base_name,
+    ]
+    return manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_ancestor) == 0
+
+
+def _branch_is_squash_merged(
+    *,
+    ref_name: str,
+    base_name: str,
+) -> bool:
+    ## a squash merge shares no commits with the branch, so build one commit holding the whole branch
+    ## change (its final tree on top of the merge base) and ask `git cherry` whether base_name has a
+    ## commit with the same diff; `cherry` marks such a commit with `-`. `commit-tree` only writes an
+    ## unreferenced object, which git garbage-collects later.
+    cmd_find_merge_base = [
+        "git",
+        "merge-base",
+        base_name,
+        ref_name,
+    ]
+    merge_base_hash = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_find_merge_base,
+        raise_error=False,
+    )
+    if not merge_base_hash:
+        return False
+    cmd_build_squashed_commit = [
+        "git",
+        "commit-tree",
+        f"{ref_name}^{{tree}}",
+        "-p",
+        merge_base_hash,
+        "-m",
+        "squash check",
+    ]
+    squashed_commit_hash = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_build_squashed_commit,
+        raise_error=True,
+    )
+    cmd_find_equivalent_commit = [
+        "git",
+        "cherry",
+        base_name,
+        squashed_commit_hash,
+    ]
+    cherry_output = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_find_equivalent_commit,
+        raise_error=True,
+    )
+    return cherry_output.startswith("-")
+
+
+def _delete_is_confirmed(
+    *,
+    question: str,
+) -> bool:
+    ## a dry run never asks: the delete is shown and skipped either way.
+    if manage_cli.get_built_in_params().dry_run:
+        return True
+    return manage_log.ask(
+        question,
+        input_value_type=cmd_args.InputValueTypes.YES_OR_NO,
+    )
+
+
+def _delete_remote_branches(
+    *,
+    remote_name: str,
+    branch_names: list[str],
+) -> None:
+    if not _delete_is_confirmed(question=f"delete {len(branch_names)} branch(es) from '{remote_name}'?"):
+        manage_log.log_outcome(
+            "deleted nothing",
+            status=manage_log.OutcomeStatus.SKIPPED,
+        )
+        return
+    manage_log.log_task(f"deleting branches from '{remote_name}'")
+    ## `push --delete` removes each branch on the remote and its local tracking ref (e.g. origin/feature-x).
+    cmd_delete_remote_branches = [
+        "git",
+        "push",
+        remote_name,
+        "--delete",
+        *branch_names,
+    ]
+    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_delete_remote_branches)
+    manage_log.log_outcome(
+        f"deleted {len(branch_names)} branch(es) from '{remote_name}'; local branches that tracked them are now [gone]",
+        status=manage_log.OutcomeStatus.SUCCESS,
+        items={
+            "deleted": " ".join(branch_names),
+            "local cleanup": "git_helpers prune-gone-locals",
+        },
+    )
+
+
+def cmd_prune_merged_remotes(
+    *,
+    base_name: str | None = None,
+) -> None:
+    """
+    Delete remote branches that are provably merged into base_name, after a yes at the prompt.
+
+    Provably merged means the branch tip is in base_name's history, or base_name has one commit with the same diff as
+    the whole branch (a squash merge). A branch rebased or edited before it was squashed has no such commit; it is
+    listed and kept, for `delete-remote-branch` to remove by name.
+    """
+    repo_state.require_repo()
+    _fetch_prune()
+    base_name = _choose_base_name(base_name=base_name)
+    remote_name, base_branch_name = base_name.split("/", 1)
+    manage_log.log_task(f"checking which branches on '{remote_name}' are merged into '{base_name}'")
+    excluded_branch_names = PROTECTED_BRANCH_NAMES | {base_branch_name}
+    candidate_branch_names = [
+        _branch_name
+        for _branch_name in _list_remote_branch_names(remote_name=remote_name)
+        if _branch_name not in excluded_branch_names
+    ]
+    merged_branch_tips: dict[str, str] = {}
+    unproven_branch_tips: dict[str, str] = {}
+    for branch_name in candidate_branch_names:
+        ref_name = f"{remote_name}/{branch_name}"
+        tip_summary = _find_tip_summary(ref_name=ref_name)
+        branch_is_merged = (
+            _branch_is_in_base_history(ref_name=ref_name, base_name=base_name)
+            or _branch_is_squash_merged(ref_name=ref_name, base_name=base_name)
+        )
+        if branch_is_merged:
+            merged_branch_tips[branch_name] = tip_summary
+        else:
+            unproven_branch_tips[branch_name] = tip_summary
+    if unproven_branch_tips:
+        manage_log.log_note(
+            f"keeping {len(unproven_branch_tips)} branch(es) that are not provably merged; "
+            f"delete one by name with 'git_helpers delete-remote-branch {remote_name}/<branch>'",
+            items=unproven_branch_tips,
+        )
+    if not merged_branch_tips:
+        manage_log.log_outcome(
+            "no provably merged remote branches to delete",
+            status=manage_log.OutcomeStatus.SKIPPED,
+            items={"base": base_name},
+        )
+        return
+    manage_log.log_note(
+        f"found {len(merged_branch_tips)} merged branch(es); restore one with "
+        f"'git push {remote_name} <hash>:refs/heads/<branch>'",
+        items=merged_branch_tips,
+    )
+    _delete_remote_branches(
+        remote_name=remote_name,
+        branch_names=list(merged_branch_tips),
+    )
+
+
+def cmd_delete_remote_branch(
+    *,
+    remote_branch: str,
+) -> None:
+    """Delete one branch from its remote after a yes at the prompt, showing its tip commit first so it can be restored."""
+    repo_state.require_repo()
+    if "/" not in remote_branch:
+        manage_log.exit_with_error("argument must be remote-qualified, e.g. origin/feature-x")
+    remote_name, branch_name = remote_branch.split("/", 1)
+    manage_log.log_task("fetching latest remote refs")
+    cmd_fetch_remote = [
+        "git",
+        "fetch",
+        "--prune",
+        remote_name,
+    ]
+    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    manage_log.log_task(f"checking '{remote_branch}'")
+    default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
+    if (branch_name in PROTECTED_BRANCH_NAMES) or (branch_name == default_branch_name):
+        manage_log.exit_with_error(f"refusing to delete '{remote_branch}': it is main, master, or the remote default")
+    if branch_name not in _list_remote_branch_names(remote_name=remote_name):
+        manage_log.exit_with_error(f"no branch '{branch_name}' on '{remote_name}'")
+    manage_log.log_note(
+        f"restore it with 'git push {remote_name} <hash>:refs/heads/{branch_name}'",
+        items={branch_name: _find_tip_summary(ref_name=remote_branch)},
+    )
+    _delete_remote_branches(
+        remote_name=remote_name,
+        branch_names=[branch_name],
     )
 
 

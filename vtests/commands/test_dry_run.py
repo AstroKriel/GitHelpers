@@ -95,6 +95,22 @@ def test_dry_run_push_does_not_push(
     assert remote_commit_hash_before == remote_commit_hash_after
 
 
+def test_dry_run_prune_merged_remotes_deletes_nothing_without_asking(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    ## no prompt answer is set up, so a prompt would end the run with an error
+    repo_dir, remote_dir = make_repo_with_remote
+    vtest_helpers.git(["checkout", "-b", "merged"], cwd=repo_dir)
+    vtest_helpers.make_commit(repo_dir, msg="merged commit")
+    vtest_helpers.git(["push", "-u", "origin", "merged"], cwd=repo_dir)
+    vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
+    vtest_helpers.git(["merge", "merged"], cwd=repo_dir)
+    vtest_helpers.git(["push"], cwd=repo_dir)
+    _run_dry(["prune-merged-remotes", "origin/main"])
+    remote_branches = vtest_helpers.git(["branch", "--format=%(refname:short)"], cwd=remote_dir).stdout.split()
+    assert "merged" in remote_branches
+
+
 ##
 ## === create-branch-from-remote / track-remote-branch / create-branch-from-default
 ##
