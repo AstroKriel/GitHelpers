@@ -477,7 +477,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                 manage_cli.Command(
                     name="prune-merged-remotes",
                     description=
-                    "delete remote branches already merged into the base, including exact squash merges; asks first",
+                    "delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; asks first",
                     fn=git_branches.cmd_prune_merged_remotes,
                     args=[_BASE_NAME_ARG],
                 ),
