@@ -26,6 +26,7 @@ from vtests import helpers as vtest_helpers
 def reset_huginn_state() -> None:
     """Start each test with no log file and every built-in flag off, so no test writes to the real log or inherits a dry run."""
     _manage_output.reset_active_state()
+    _manage_output.set_log_file_path(log_file_path=None)
 
 
 @pytest.fixture(autouse=True)

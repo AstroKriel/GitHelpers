@@ -20,7 +20,7 @@ sources = ["src"]
 git_helpers = "git_helpers.user_interface:main"
 
 [tool.uv.sources]
-huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "8d2bb170836b38945c04f2c48718c3c5156bce4d" }
+huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "f0fdfbd84efe207372daf4c6d32b98b4e7a3e9b1" }
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
