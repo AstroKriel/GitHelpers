@@ -45,6 +45,18 @@ def test_dry_run_delete_branch_leaves_branch_intact(
     assert "dry-target" in vtest_helpers.local_branches(make_repo_)
 
 
+def test_dry_run_squash_merge_leaves_head_unchanged(
+    make_repo_: Path,
+) -> None:
+    vtest_helpers.git(["checkout", "-b", "dry-target"], cwd=make_repo_)
+    vtest_helpers.make_commit(make_repo_, msg="dry commit", filename="dry.txt")
+    vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
+    commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
+    _run_dry(["squash-merge", "dry-target"])
+    assert vtest_helpers.head_commit_hash(make_repo_) == commit_hash_before
+    assert not (make_repo_ / "dry.txt").exists()
+
+
 def test_dry_run_rename_last_commit_leaves_msg_unchanged(
     make_repo_: Path,
 ) -> None:

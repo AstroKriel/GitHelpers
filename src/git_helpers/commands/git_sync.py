@@ -21,14 +21,9 @@ def cmd_rename_last_commit(
 ) -> None:
     """Replace the message of the most recent commit; rewrites history, avoid if already pushed."""
     repo_state.require_repo()
-    ## verify there is at least one commit to amend; a brand-new repo has no HEAD.
-    cmd_verify_head = [
-        "git",
-        "rev-parse",
-        "--verify",
-        "HEAD",
-    ]
-    if manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_verify_head) != 0:
+    ## a brand-new repo has no HEAD, so there is no commit to amend.
+    head_commit_hash = repo_state.find_head_commit_hash()
+    if head_commit_hash is None:
         manage_log.exit_with_error("no commits yet (nothing to amend)")
     ## argparse splits the message into words via nargs="+"; rejoin into a single string.
     new_msg = " ".join(msg)
@@ -279,13 +274,8 @@ def cmd_amend_last_commit(
 ) -> None:
     """Amend the last commit with currently staged changes; optionally update the message too."""
     repo_state.require_repo()
-    cmd_verify_head = [
-        "git",
-        "rev-parse",
-        "--verify",
-        "HEAD",
-    ]
-    if manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_verify_head) != 0:
+    head_commit_hash = repo_state.find_head_commit_hash()
+    if head_commit_hash is None:
         manage_log.exit_with_error("no commits yet (nothing to amend)")
     manage_log.log_task("amending last commit with staged changes")
     manage_log.log_note("this rewrites commit history; avoid if already pushed")

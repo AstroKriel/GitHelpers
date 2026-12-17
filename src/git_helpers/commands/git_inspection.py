@@ -148,24 +148,13 @@ def count_ahead_behind() -> None:
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_quiet)
     manage_log.log_task("computing ahead/behind vs upstream")
-    ## `rev-list --left-right HEAD...<upstream>` lists commits reachable from
-    ## either side but not both (the symmetric difference). `--count` collapses
-    ## that to two numbers: commits only in HEAD (ahead) and only in upstream (behind).
-    ## the `...` (three dots) means symmetric difference; `..` (two dots) would
-    ## only show one direction.
-    cmd_count_ahead_behind = [
-        "git",
-        "rev-list",
-        "--left-right",
-        "--count",
-        f"HEAD...{upstream_name}",
-    ]
-    ahead_behind_output = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_count_ahead_behind,
-        raise_error=True,
+    ahead_behind_counts = repo_state.count_commits_ahead_behind(
+        ref_name="HEAD",
+        upstream_ref_name=upstream_name,
     )
-    ahead_count, behind_count = ahead_behind_output.split()
-    manage_log.log_return(f"ahead: {ahead_count}; behind: {behind_count}")
+    manage_log.log_return(
+        f"ahead: {ahead_behind_counts.num_commits_ahead}; behind: {ahead_behind_counts.num_commits_behind}",
+    )
 
 
 def show_unpulled_commits() -> None:
@@ -385,7 +374,9 @@ def show_commit_info(
     repo_state.require_repo()
     manage_log.log_task(f"checking whether '{commit}' is available locally")
     cmd_check_local = ["git", "cat-file", "-e", f"{commit}^{{commit}}"]
-    if manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_local) != 0:
+    local_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_local)
+    commit_is_local = local_check_exit_code == 0
+    if not commit_is_local:
         remote_name = repo_state.get_default_remote_name()
         manage_log.log_task(f"not found locally; fetching '{commit}' from {remote_name}")
         cmd_fetch_commit = ["git", "fetch", remote_name, commit]

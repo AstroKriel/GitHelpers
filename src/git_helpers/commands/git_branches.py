@@ -371,70 +371,6 @@ def _find_tip_summary(
     )
 
 
-def _branch_is_in_base_history(
-    *,
-    ref_name: str,
-    base_name: str,
-) -> bool:
-    ## `merge-base --is-ancestor` exits 0 when every commit on ref_name is already in base_name,
-    ## as after a merge or a fast-forward.
-    cmd_check_ancestor = [
-        "git",
-        "merge-base",
-        "--is-ancestor",
-        ref_name,
-        base_name,
-    ]
-    return manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_ancestor) == 0
-
-
-def _branch_is_squash_merged(
-    *,
-    ref_name: str,
-    base_name: str,
-) -> bool:
-    ## a squash merge shares no commits with the branch, so build one commit holding the whole branch
-    ## change (its final tree on top of the merge base) and ask `git cherry` whether base_name has a
-    ## commit with the same diff; `cherry` marks such a commit with `-`. `commit-tree` only writes an
-    ## unreferenced object, which git garbage-collects later.
-    cmd_find_merge_base = [
-        "git",
-        "merge-base",
-        base_name,
-        ref_name,
-    ]
-    merge_base_hash = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_find_merge_base,
-        raise_error=False,
-    )
-    if not merge_base_hash:
-        return False
-    cmd_build_squashed_commit = [
-        "git",
-        "commit-tree",
-        f"{ref_name}^{{tree}}",
-        "-p",
-        merge_base_hash,
-        "-m",
-        "squash check",
-    ]
-    squashed_commit_hash = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_build_squashed_commit,
-        raise_error=True,
-    )
-    cmd_find_equivalent_commit = [
-        "git",
-        "cherry",
-        base_name,
-        squashed_commit_hash,
-    ]
-    cherry_output = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_find_equivalent_commit,
-        raise_error=True,
-    )
-    return cherry_output.startswith("-")
-
-
 def _delete_is_confirmed(
     *,
     question: str,
@@ -506,9 +442,9 @@ def cmd_prune_merged_remotes(
     for branch_name in candidate_branch_names:
         ref_name = f"{remote_name}/{branch_name}"
         tip_summary = _find_tip_summary(ref_name=ref_name)
-        branch_is_merged = (
-            _branch_is_in_base_history(ref_name=ref_name, base_name=base_name)
-            or _branch_is_squash_merged(ref_name=ref_name, base_name=base_name)
+        branch_is_merged = repo_state.check_branch_is_merged(
+            ref_name=ref_name,
+            base_name=base_name,
         )
         if branch_is_merged:
             merged_branch_tips[branch_name] = tip_summary
@@ -705,6 +641,226 @@ def cmd_create_branch_from_remote(
     manage_log.log_outcome(
         f"created '{new_branch_name}' from '{start_ref}' and set upstream to '{default_remote_name}/{new_branch_name}'",
         status=manage_log.OutcomeStatus.SUCCESS,
+    )
+
+
+##
+## === MERGE COMMANDS
+##
+
+
+def _ensure_branch_is_ready_to_squash(
+    *,
+    branch_name: str,
+    target_branch_name: str,
+) -> None:
+    if branch_name == target_branch_name:
+        manage_log.exit_with_error(f"'{branch_name}' is the current branch; run this from the branch to merge into")
+    manage_log.log_task("checking the repo is ready for a squash merge")
+    in_progress_operation = repo_state.find_in_progress_operation()
+    if in_progress_operation is not None:
+        manage_log.exit_with_error(f"a {in_progress_operation} is in progress; finish or abort it first")
+    index_is_clean = repo_state.check_index_is_clean()
+    if not index_is_clean:
+        manage_log.exit_with_error("staged changes would end up in the squash commit; commit or unstage them first")
+    cmd_check_branch_exists = [
+        "git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"refs/heads/{branch_name}",
+    ]
+    branch_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_branch_exists)
+    branch_is_present = branch_check_exit_code == 0
+    if not branch_is_present:
+        manage_log.exit_with_error(f"no local branch named '{branch_name}'")
+    branch_is_merged = repo_state.check_branch_is_merged(
+        ref_name=branch_name,
+        base_name=target_branch_name,
+    )
+    if branch_is_merged:
+        manage_log.exit_with_error(f"'{branch_name}' is already merged into '{target_branch_name}'; nothing to squash")
+    manage_log.log_outcome(
+        f"'{branch_name}' has work that is not in '{target_branch_name}' yet",
+        status=manage_log.OutcomeStatus.SUCCESS,
+    )
+
+
+def _ensure_target_branch_is_current(
+    *,
+    target_branch_name: str,
+) -> None:
+    manage_log.log_task(f"checking '{target_branch_name}' is up to date with its upstream")
+    upstream = repo_state.find_upstream(branch_name=target_branch_name)
+    if (upstream is None) or upstream.is_local:
+        manage_log.log_outcome(
+            f"'{target_branch_name}' has no remote upstream, so there is nothing to compare",
+            status=manage_log.OutcomeStatus.SKIPPED,
+        )
+    else:
+        _ensure_target_branch_is_not_behind(
+            target_branch_name=target_branch_name,
+            upstream=upstream,
+        )
+
+
+def _ensure_target_branch_is_not_behind(
+    *,
+    target_branch_name: str,
+    upstream: repo_state.Upstream,
+) -> None:
+    cmd_fetch_remote = [
+        "git",
+        "fetch",
+        "--prune",
+        "--quiet",
+        upstream.remote_name,
+    ]
+    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    ahead_behind_counts = repo_state.count_commits_ahead_behind(
+        ref_name=target_branch_name,
+        upstream_ref_name=upstream.ref_name,
+    )
+    if ahead_behind_counts.num_commits_behind > 0:
+        manage_log.exit_with_error(
+            f"'{target_branch_name}' is {ahead_behind_counts.num_commits_behind} commit(s) behind '{upstream.ref_name}'; run 'git_helpers sync-branch' first",
+        )
+    if ahead_behind_counts.num_commits_ahead > 0:
+        manage_log.log_outcome(
+            f"'{target_branch_name}' already has {ahead_behind_counts.num_commits_ahead} commit(s) not on '{upstream.ref_name}'; the next push publishes them too",
+            status=manage_log.OutcomeStatus.WARNING,
+        )
+    else:
+        manage_log.log_outcome(
+            f"'{target_branch_name}' matches '{upstream.ref_name}'",
+            status=manage_log.OutcomeStatus.SUCCESS,
+        )
+
+
+def _choose_squash_message(
+    *,
+    branch_name: str,
+    target_branch_name: str,
+    message: str | None,
+) -> str:
+    manage_log.log_task("choosing the squash commit message")
+    if message is not None:
+        manage_log.log_outcome(
+            "using the message given with --message",
+            status=manage_log.OutcomeStatus.SUCCESS,
+        )
+        return message
+    else:
+        return _read_single_commit_message(
+            branch_name=branch_name,
+            target_branch_name=target_branch_name,
+        )
+
+
+def _read_single_commit_message(
+    *,
+    branch_name: str,
+    target_branch_name: str,
+) -> str:
+    cmd_list_branch_commits = [
+        "git",
+        "log",
+        "--format=%h %s",
+        f"{target_branch_name}..{branch_name}",
+    ]
+    branch_commits_text = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_list_branch_commits,
+        raise_error=True,
+    )
+    branch_commit_lines = branch_commits_text.splitlines()
+    branch_has_several_commits = len(branch_commit_lines) > 1
+    if branch_has_several_commits:
+        manage_log.log_note(
+            f"'{branch_name}' has {len(branch_commit_lines)} commits",
+            items={"commits": "; ".join(branch_commit_lines)},
+        )
+        manage_log.exit_with_error("the branch has several commits, so there is no single message to reuse; give the squash commit its message with --message")
+    ## a single commit already carries the message the squash should have; `%B` keeps its body too.
+    cmd_read_commit_message = [
+        "git",
+        "log",
+        "-1",
+        "--format=%B",
+        branch_name,
+    ]
+    branch_commit_message = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_read_commit_message,
+        raise_error=True,
+    )
+    manage_log.log_outcome(
+        "reusing the message of the single commit on the branch",
+        status=manage_log.OutcomeStatus.SUCCESS,
+    )
+    return branch_commit_message
+
+
+def cmd_squash_merge(
+    *,
+    branch_name: str,
+    message: str | None = None,
+) -> None:
+    """
+    Squash a local branch into the current branch as one commit, without pushing.
+
+    Only the squash goes into the commit: the command refuses to start with staged changes, and leaves unstaged edits
+    alone. If the branch has one commit, the squash commit reuses its message; if it has several, the squash commit
+    takes its message from `--message`.
+    """
+    repo_state.require_repo()
+    target_branch_name = repo_state.get_attached_branch_name()
+    _ensure_branch_is_ready_to_squash(
+        branch_name=branch_name,
+        target_branch_name=target_branch_name,
+    )
+    _ensure_target_branch_is_current(target_branch_name=target_branch_name)
+    squash_message = _choose_squash_message(
+        branch_name=branch_name,
+        target_branch_name=target_branch_name,
+        message=message,
+    )
+    manage_log.log_task(f"staging the whole change of '{branch_name}' (merge --squash)")
+    ## `--squash` stages the change without committing or recording a merge, so the commit below has one parent.
+    cmd_merge_squash = [
+        "git",
+        "merge",
+        "--squash",
+        branch_name,
+    ]
+    squash_is_staged = manage_shell.run_cmd_and_show_output(
+        cmd_parts=cmd_merge_squash,
+        raise_error=False,
+    )
+    if not squash_is_staged:
+        manage_log.exit_with_error(
+            "the squash stopped (see git output above); fix any conflicts and run 'git commit', or back out with 'git reset --merge'",
+        )
+    manage_log.log_task("committing the squash")
+    cmd_commit_squash = [
+        "git",
+        "commit",
+        "--quiet",
+        "-m",
+        squash_message,
+    ]
+    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_commit_squash)
+    branch_has_worktree = branch_name in repo_state.branches_with_worktrees()
+    if branch_has_worktree:
+        clean_up_hint = f"git_helpers remove-worktree {branch_name}"
+    else:
+        clean_up_hint = f"git branch -D -- {branch_name}"
+    manage_log.log_outcome(
+        f"squashed '{branch_name}' into '{target_branch_name}' as one commit",
+        status=manage_log.OutcomeStatus.SUCCESS,
+        items={
+            "message": squash_message.splitlines()[0],
+            "publish": "git_helpers push",
+            "clean up": clean_up_hint,
+        },
     )
 
 

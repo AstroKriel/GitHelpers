@@ -282,6 +282,40 @@ def find_upstream(
     )
 
 
+@dataclass(frozen=True)
+class AheadBehindCounts:
+    """How many commits a ref has that its upstream lacks (ahead), and the reverse (behind)."""
+    num_commits_ahead: int
+    num_commits_behind: int
+
+
+def count_commits_ahead_behind(
+    *,
+    ref_name: str,
+    upstream_ref_name: str,
+) -> AheadBehindCounts:
+    """Count the commits only on `ref_name` (ahead) and only on `upstream_ref_name` (behind), from the local refs."""
+    require_repo()
+    ## `rev-list --left-right <ref>...<upstream>` lists commits reachable from either side but not both
+    ## (`...` is the symmetric difference); `--count` collapses that to two numbers, left side first.
+    cmd_count_ahead_behind = [
+        "git",
+        "rev-list",
+        "--left-right",
+        "--count",
+        f"{ref_name}...{upstream_ref_name}",
+    ]
+    ahead_behind_output = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_count_ahead_behind,
+        raise_error=True,
+    )
+    num_commits_ahead_text, num_commits_behind_text = ahead_behind_output.split()
+    return AheadBehindCounts(
+        num_commits_ahead=int(num_commits_ahead_text),
+        num_commits_behind=int(num_commits_behind_text),
+    )
+
+
 def find_current_branch_name() -> str | None:
     """Return the current branch name, or None if HEAD is detached."""
     require_repo()
@@ -340,26 +374,33 @@ def find_in_progress_operation() -> str | None:
     return None
 
 
-def check_worktree_is_clean() -> bool:
-    """Return True if the worktree has no staged or unstaged changes to tracked files."""
+def check_index_is_clean() -> bool:
+    """Return `True` iff nothing is staged for the next commit."""
     require_repo()
-    ## `git diff --quiet` exits non-zero if there are unstaged changes.
     ## `git diff --cached --quiet` exits non-zero if there are staged-but-uncommitted changes.
-    ## both must pass for the worktree to be considered clean.
-    cmd_check_unstaged = [
-        "git",
-        "diff",
-        "--quiet",
-    ]
     cmd_check_staged = [
         "git",
         "diff",
         "--cached",
         "--quiet",
     ]
-    unstaged_changes_exist = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_unstaged) != 0
-    staged_changes_exist = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_staged) != 0
-    return (not unstaged_changes_exist) and (not staged_changes_exist)
+    staged_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_staged)
+    return staged_check_exit_code == 0
+
+
+def check_worktree_is_clean() -> bool:
+    """Return True if the worktree has no staged or unstaged changes to tracked files."""
+    require_repo()
+    ## `git diff --quiet` exits non-zero if there are unstaged changes; both it and the index check must pass.
+    cmd_check_unstaged = [
+        "git",
+        "diff",
+        "--quiet",
+    ]
+    unstaged_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_unstaged)
+    unstaged_changes_exist = unstaged_check_exit_code != 0
+    index_is_clean = check_index_is_clean()
+    return (not unstaged_changes_exist) and index_is_clean
 
 
 def ensure_clean_worktree(
@@ -397,7 +438,8 @@ def remote_branch_exists(
         remote_name,
         branch_name,
     ]
-    return manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_remote_branch) == 0
+    remote_branch_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_remote_branch)
+    return remote_branch_check_exit_code == 0
 
 
 def get_attached_branch_name() -> str:
@@ -411,6 +453,91 @@ def get_attached_branch_name() -> str:
         status=manage_log.OutcomeStatus.SUCCESS,
     )
     return branch_name
+
+
+def _check_branch_is_in_base_history(
+    *,
+    ref_name: str,
+    base_name: str,
+) -> bool:
+    ## `merge-base --is-ancestor` exits 0 when every commit on ref_name is already in base_name,
+    ## as after a merge or a fast-forward.
+    cmd_check_ancestor = [
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        ref_name,
+        base_name,
+    ]
+    ancestor_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_ancestor)
+    return ancestor_check_exit_code == 0
+
+
+def _check_branch_is_squash_merged(
+    *,
+    ref_name: str,
+    base_name: str,
+) -> bool:
+    ## a squash merge shares no commits with the branch, so build one commit holding the whole branch
+    ## change (its final tree on top of the merge base) and ask `git cherry` whether base_name has a
+    ## commit with the same diff; `cherry` marks such a commit with `-`. `commit-tree` only writes an
+    ## unreferenced object, which git garbage-collects later.
+    cmd_find_merge_base = [
+        "git",
+        "merge-base",
+        base_name,
+        ref_name,
+    ]
+    merge_base_hash = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_find_merge_base,
+        raise_error=False,
+    )
+    if not merge_base_hash:
+        return False
+    cmd_build_squashed_commit = [
+        "git",
+        "commit-tree",
+        f"{ref_name}^{{tree}}",
+        "-p",
+        merge_base_hash,
+        "-m",
+        "squash check",
+    ]
+    squashed_commit_hash = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_build_squashed_commit,
+        raise_error=True,
+    )
+    cmd_find_equivalent_commit = [
+        "git",
+        "cherry",
+        base_name,
+        squashed_commit_hash,
+    ]
+    cherry_output = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_find_equivalent_commit,
+        raise_error=True,
+    )
+    return cherry_output.startswith("-")
+
+
+def check_branch_is_merged(
+    *,
+    ref_name: str,
+    base_name: str,
+) -> bool:
+    """Return `True` iff `ref_name` is provably merged into `base_name`: its tip is in `base_name` history, or `base_name` has one commit with the same diff as the whole branch (a squash merge)."""
+    require_repo()
+    branch_is_in_base_history = _check_branch_is_in_base_history(
+        ref_name=ref_name,
+        base_name=base_name,
+    )
+    if branch_is_in_base_history:
+        return True
+    else:
+        return _check_branch_is_squash_merged(
+            ref_name=ref_name,
+            base_name=base_name,
+        )
 
 
 ##

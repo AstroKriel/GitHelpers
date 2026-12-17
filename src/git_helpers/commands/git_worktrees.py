@@ -7,12 +7,25 @@
 ## stdlib
 import os
 import pathlib
+from dataclasses import dataclass
 
 ## personal
 from huginn import manage_log, manage_shell
 
 ## local
 from git_helpers import repo_state
+
+##
+## === DATA TYPES
+##
+
+
+@dataclass(frozen=True)
+class _BranchVerdict:
+    """Whether a branch is finished, so deleting it loses no work, and why."""
+    is_finished: bool
+    reason: str
+
 
 ##
 ## === HELPERS
@@ -266,36 +279,98 @@ def cmd_remove_worktree(
         raise_error=False,
     )
     if branch_was_deleted:
-        branch_is_kept = False
+        branch_verdict = None
     else:
-        remote_name = repo_state.get_default_remote_name()
-        if not repo_state.remote_branch_exists(remote_name, branch_name):
-            manage_log.log_task(
-                f"'{remote_name}/{branch_name}' no longer exists on remote; force-deleting local branch (-D)",
-            )
-            cmd_force_delete_branch = [
-                "git",
-                "branch",
-                "-D",
-                "--",
-                branch_name,
-            ]
-            manage_shell.run_cmd_and_show_output(cmd_parts=cmd_force_delete_branch)
-            branch_is_kept = False
-        else:
-            branch_is_kept = True
-    if branch_is_kept:
-        manage_log.log_outcome(
-            f"removed worktree for '{branch_name}' but kept the branch: its remote branch still exists; merge or close it first",
-            status=manage_log.OutcomeStatus.WARNING,
-            items={"worktree path": worktree_path},
+        branch_verdict = _get_branch_verdict(
+            branch_name=branch_name,
+            main_branch_name=worktrees[0].get("branch"),
         )
-    else:
+    if branch_verdict is None:
         manage_log.log_outcome(
             f"removed worktree for '{branch_name}'",
             status=manage_log.OutcomeStatus.SUCCESS,
             items={"worktree path": worktree_path},
         )
+    elif branch_verdict.is_finished:
+        _force_delete_branch(branch_name=branch_name)
+        manage_log.log_outcome(
+            f"removed worktree for '{branch_name}' and force-deleted the branch: {branch_verdict.reason}",
+            status=manage_log.OutcomeStatus.SUCCESS,
+            items={"worktree path": worktree_path},
+        )
+    else:
+        manage_log.log_outcome(
+            f"removed worktree for '{branch_name}' but kept the branch: {branch_verdict.reason}",
+            status=manage_log.OutcomeStatus.WARNING,
+            items={
+                "worktree path": worktree_path,
+                "delete it anyway": f"git branch -D -- {branch_name}",
+            },
+        )
+
+
+def _get_branch_verdict(
+    *,
+    branch_name: str,
+    main_branch_name: str | None,
+) -> _BranchVerdict:
+    """Decide whether a branch that `git branch -d` refused is finished: its change is in the main checkout branch, or its pushed remote branch was deleted."""
+    manage_log.log_task("checking whether the branch work is finished")
+    if main_branch_name is None:
+        main_branch_text = "the main checkout (detached HEAD)"
+        branch_is_in_main = False
+    else:
+        main_branch_text = f"'{main_branch_name}'"
+        branch_is_in_main = repo_state.check_branch_is_merged(
+            ref_name=branch_name,
+            base_name=main_branch_name,
+        )
+    upstream = repo_state.find_upstream(branch_name=branch_name)
+    if branch_is_in_main:
+        return _BranchVerdict(
+            is_finished=True,
+            reason=f"its change is already in {main_branch_text}, e.g. as a squash merge",
+        )
+    elif upstream is None:
+        return _BranchVerdict(
+            is_finished=False,
+            reason=f"it was never pushed and its change is not in {main_branch_text}",
+        )
+    elif upstream.is_local:
+        return _BranchVerdict(
+            is_finished=False,
+            reason=f"its upstream is the local branch '{upstream.branch_name}' and its change is not in {main_branch_text}",
+        )
+    else:
+        remote_branch_is_present = repo_state.remote_branch_exists(
+            remote_name=upstream.remote_name,
+            branch_name=upstream.branch_name,
+        )
+        if remote_branch_is_present:
+            return _BranchVerdict(
+                is_finished=False,
+                reason=f"'{upstream.ref_name}' still exists; merge or close it first",
+            )
+        else:
+            return _BranchVerdict(
+                is_finished=True,
+                reason=f"'{upstream.ref_name}' was deleted from the remote, e.g. after its pull request merged",
+            )
+
+
+def _force_delete_branch(
+    *,
+    branch_name: str,
+) -> None:
+    manage_log.log_task("force-deleting local branch (-D)")
+    cmd_force_delete_branch = [
+        "git",
+        "branch",
+        "-D",
+        "--",
+        branch_name,
+    ]
+    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_force_delete_branch)
 
 
 def cmd_prune_worktrees() -> None:

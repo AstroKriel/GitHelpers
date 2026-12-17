@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 ## local
+from git_helpers.commands import git_branches
 from git_helpers.commands import git_sync
 from git_helpers.commands import git_worktrees
 from vtests import helpers as vtest_helpers
@@ -217,6 +218,55 @@ def test_remove_worktree_keeps_branch_when_remote_still_exists(
     worktree_path = worktree_path_for(repo_dir, "feature")
     assert not worktree_path.exists()
     assert "feature" in vtest_helpers.local_branches(repo_dir)
+
+
+def test_remove_worktree_keeps_unmerged_branch_that_was_never_pushed(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    ## no remote branch exists, but only because the work was never pushed; its commits live nowhere else
+    git_worktrees.cmd_create_worktree(
+        branch_name="feature",
+        base="main",
+    )
+    worktree_path = worktree_path_for(repo_dir, "feature")
+    vtest_helpers.make_commit(worktree_path, msg="unpushed work")
+    git_worktrees.cmd_remove_worktree(branch_name="feature")
+    assert not worktree_path.exists()
+    assert "feature" in vtest_helpers.local_branches(repo_dir)
+
+
+def test_remove_worktree_deletes_squash_merged_branch_that_was_never_pushed(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    git_worktrees.cmd_create_worktree(
+        branch_name="feature",
+        base="main",
+    )
+    worktree_path = worktree_path_for(repo_dir, "feature")
+    vtest_helpers.make_commit(worktree_path, msg="feature work", filename="feature.txt")
+    ## main moves first, so the squash commit differs from the branch tip and `git branch -d` refuses
+    vtest_helpers.make_commit(repo_dir, msg="main work", filename="main.txt")
+    git_branches.cmd_squash_merge(branch_name="feature")
+    git_worktrees.cmd_remove_worktree(branch_name="feature")
+    assert "feature" not in vtest_helpers.local_branches(repo_dir)
+
+
+def test_remove_worktree_deletes_squash_merged_branch_without_remote(
+    make_repo_: Path,
+) -> None:
+    git_worktrees.cmd_create_worktree(
+        branch_name="feature",
+        base="main",
+    )
+    worktree_path = worktree_path_for(make_repo_, "feature")
+    vtest_helpers.make_commit(worktree_path, msg="feature work", filename="feature.txt")
+    ## main moves first, so the squash commit differs from the branch tip and `git branch -d` refuses
+    vtest_helpers.make_commit(make_repo_, msg="main work", filename="main.txt")
+    git_branches.cmd_squash_merge(branch_name="feature")
+    git_worktrees.cmd_remove_worktree(branch_name="feature")
+    assert "feature" not in vtest_helpers.local_branches(make_repo_)
 
 
 def test_remove_worktree_fails_when_no_worktree_found(

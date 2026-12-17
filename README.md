@@ -107,6 +107,7 @@ git_helpers sync-branch [remote/branch]  # bring the current branch up to date w
 git_helpers create-branch-from-default <name>                 # create and push a new branch from the remote default (e.g. origin/main)
 git_helpers create-branch-from-remote <name> <remote/branch>  # create and push a new branch from a specific remote branch
 git_helpers track-remote-branch <remote/branch> [name]        # create a local tracking branch for an existing remote branch and check it out
+git_helpers squash-merge <branch> [--message msg]             # squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message
 git_helpers delete-local-branch <name>                        # delete a local branch safely (refuses if it has unmerged commits)
 git_helpers prune-gone-locals                                 # delete local branches whose remote counterpart has been deleted; skips branches with unmerged commits (e.g. squash-merged) and reports them
 git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status; use after prune-gone-locals skips squash-merged branches
@@ -122,7 +123,7 @@ git_helpers rename-branch <new-name>                          # rename the curre
 git_helpers create-worktree <branch> [path] [--base ref]  # create a worktree for a branch; initialise submodules; set upstream tracking if the remote branch exists, otherwise prompt to push
                                                           # path defaults to ../<repo>-worktrees/<branch-slug> beside the main checkout (for a submodule, beside its checkout); other commands accept worktrees anywhere
                                                           # with --base, creates <branch> fresh from ref (e.g. upstream/development) instead of worktree-ing an existing branch
-git_helpers remove-worktree <branch>                      # remove a worktree and delete its local branch; force-deletes the branch if the remote branch is already gone
+git_helpers remove-worktree <branch>                      # remove a worktree and delete its local branch; force-deletes it only if its change is in the main checkout branch (e.g. squash-merged) or its pushed remote branch was deleted; a never-pushed, unmerged branch is kept
 git_helpers prune-worktrees                               # remove all worktrees whose upstream branch has been deleted and delete their local branches
 ```
 

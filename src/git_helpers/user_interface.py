@@ -440,6 +440,24 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     ],
                 ),
                 manage_cli.Command(
+                    name="squash-merge",
+                    description=
+                    "squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message",
+                    fn=git_branches.cmd_squash_merge,
+                    args=[
+                        cmd_args.PositionalArgument(
+                            param_name="branch_name",
+                            description="the local branch to squash in",
+                            input_value_type=InputValueTypes.BRANCH,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="message",
+                            description="the message for the squash commit; required when the branch has several commits, since there is no single message to reuse",
+                            input_value_type=InputValueTypes.MESSAGE,
+                        ),
+                    ],
+                ),
+                manage_cli.Command(
                     name="delete-local-branch",
                     description="delete a local branch safely (refuses if it has unmerged commits)",
                     fn=git_branches.cmd_delete_local_branch,
@@ -539,7 +557,8 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                 ),
                 manage_cli.Command(
                     name="remove-worktree",
-                    description="remove a worktree and delete its local branch in one step",
+                    description=
+                    "remove a worktree and delete its local branch in one step; keeps a branch that was never pushed and is not merged",
                     fn=git_worktrees.cmd_remove_worktree,
                     args=[
                         cmd_args.PositionalArgument(
