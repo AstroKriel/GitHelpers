@@ -8,7 +8,7 @@
 from huginn import manage_log, manage_shell
 
 ## local
-from git_helpers import repo_state
+from git_helpers import fetch_refs, repo_state
 
 ##
 ## === HELPERS
@@ -136,22 +136,14 @@ def cmd_sync_branch(
     repo_state.require_repo()
     branch_name = repo_state.get_attached_branch_name()
     manage_log.log_task("choosing the remote")
-    default_remote_name = repo_state.get_default_remote_name()
+    remote_name = repo_state.choose_remote_name(base_name=base_name)
     manage_log.log_task("checking the worktree is clean")
     repo_state.ensure_clean_worktree(allow_dirty=allow_dirty)
-    manage_log.log_task("fetching from remote")
+    manage_log.log_task(f"fetching latest refs from '{remote_name}'")
     ## fetch before any merge/pull so we're working with up-to-date remote refs.
-    cmd_fetch_remote = [
-        "git",
-        "fetch",
-        "--prune",
-        default_remote_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    fetch_refs.fetch_remote(remote_name=remote_name)
     manage_log.log_task("deciding on the sync method")
-    if base_name:
-        if "/" not in base_name:
-            manage_log.exit_with_error("base must be remote-qualified, e.g. origin/main")
+    if base_name is not None:
         manage_log.log_outcome(
             f"a base was given, so merging '{base_name}' instead of pulling from the upstream",
             status=manage_log.OutcomeStatus.SUCCESS,
@@ -170,7 +162,7 @@ def cmd_sync_branch(
         manage_log.log_outcome(
             f"synced by merging '{base_name}' (fast-forward if possible)",
             status=manage_log.OutcomeStatus.SUCCESS,
-            items={"default remote": default_remote_name},
+            items={"remote": remote_name},
         )
     else:
         upstream = repo_state.find_upstream(branch_name=branch_name)
@@ -196,7 +188,7 @@ def cmd_sync_branch(
         manage_log.log_outcome(
             "synced via 'git pull --ff'",
             status=manage_log.OutcomeStatus.SUCCESS,
-            items={"default remote": default_remote_name},
+            items={"remote": remote_name},
         )
 
 

@@ -93,6 +93,28 @@ def test_sync_branch_with_explicit_base(
     )
 
 
+def test_sync_branch_fetches_the_remote_of_an_explicit_base(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    upstream_commit_hash = vtest_helpers.add_upstream_remote_ahead(repo_dir)
+    git_sync.cmd_sync_branch(
+        base_name="upstream/main",
+        allow_dirty=False,
+    )
+    assert vtest_helpers.git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip() == upstream_commit_hash
+
+
+def test_sync_branch_exits_when_base_is_not_on_a_configured_remote(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    with pytest.raises(SystemExit):
+        git_sync.cmd_sync_branch(
+            base_name="fix/my-bug",
+            allow_dirty=False,
+        )
+
+
 ##
 ## === rename-last-commit
 ##

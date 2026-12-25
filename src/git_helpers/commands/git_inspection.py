@@ -8,7 +8,7 @@
 from huginn import manage_log, manage_shell
 
 ## local
-from git_helpers import repo_state
+from git_helpers import fetch_refs, repo_state
 
 ##
 ## === HELPERS
@@ -29,6 +29,30 @@ def _diff_color_args(
     if word_diff:
         args.append("--color-words")
     return args
+
+
+def _choose_remote_base(
+    *,
+    base: str | None,
+    no_fetch: bool,
+) -> repo_state.RemoteBranch:
+    """Return the branch to compare against, the default remote's default branch if `base` is None; fetch its remote unless `no_fetch`."""
+    remote_name = repo_state.choose_remote_name(base_name=base)
+    if not no_fetch:
+        manage_log.log_task(f"fetching from {remote_name}")
+        fetch_refs.fetch_remote(remote_name=remote_name)
+    if base is not None:
+        return repo_state.resolve_remote_branch(base)
+    else:
+        default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
+        if default_branch_name is None:
+            manage_log.exit_with_error(
+                "could not infer default branch; pass base explicitly, e.g. origin/main",
+            )
+        return repo_state.RemoteBranch(
+            remote_name=remote_name,
+            branch_name=default_branch_name,
+        )
 
 
 ##
@@ -217,24 +241,13 @@ def show_commits_on_branch(
 ) -> None:
     """Show commits on the current branch that are not on the base branch; fetches first by default."""
     repo_state.require_repo()
-    remote_name = repo_state.get_default_remote_name()
-    if not no_fetch:
-        manage_log.log_task(f"fetching from {remote_name}")
-        cmd_fetch_remote = ["git", "fetch", "--no-recurse-submodules", "--quiet", remote_name]
-        manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
-    if base:
-        if "/" not in base:
-            manage_log.exit_with_error("base must be remote-qualified, e.g. origin/main")
-        remote_base = base
-    else:
-        default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
-        if default_branch_name is None:
-            manage_log.exit_with_error(
-                "could not infer default branch; pass base explicitly, e.g. origin/main",
-            )
-        remote_base = f"{remote_name}/{default_branch_name}"
+    remote_base_branch = _choose_remote_base(
+        base=base,
+        no_fetch=no_fetch,
+    )
+    remote_base = remote_base_branch.ref_name
     branch_name = repo_state.find_current_branch_name()
-    base_branch = remote_base.split("/", 1)[-1]
+    base_branch = remote_base_branch.branch_name
     if branch_name == base_branch:
         manage_log.exit_with_error(
             f"already on '{base_branch}'; show-commits-on-branch compares a feature branch to its base",
@@ -322,24 +335,13 @@ def show_diff_committed(
 ) -> None:
     """Show all committed changes on the current branch vs a base branch; fetches first by default."""
     repo_state.require_repo()
-    remote_name = repo_state.get_default_remote_name()
-    if not no_fetch:
-        manage_log.log_task(f"fetching from {remote_name}")
-        cmd_fetch_remote = ["git", "fetch", "--no-recurse-submodules", "--quiet", remote_name]
-        manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
-    if base:
-        if "/" not in base:
-            manage_log.exit_with_error("base must be remote-qualified, e.g. origin/main")
-        remote_base = base
-    else:
-        default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
-        if default_branch_name is None:
-            manage_log.exit_with_error(
-                "could not infer default branch; pass base explicitly, e.g. origin/main",
-            )
-        remote_base = f"{remote_name}/{default_branch_name}"
+    remote_base_branch = _choose_remote_base(
+        base=base,
+        no_fetch=no_fetch,
+    )
+    remote_base = remote_base_branch.ref_name
     branch_name = repo_state.find_current_branch_name()
-    base_branch = remote_base.split("/", 1)[-1]
+    base_branch = remote_base_branch.branch_name
     if branch_name == base_branch:
         manage_log.exit_with_error(
             f"already on '{base_branch}'; show-diff-committed compares a feature branch to its base"

@@ -6,6 +6,7 @@
 
 ## stdlib
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 ## third-party
@@ -608,6 +609,24 @@ def test_show_commit_info_real_fetch_makes_commit_available_locally(
         capture_output=True,
     )
     assert result.returncode == 0
+
+
+@pytest.mark.parametrize(
+    "show_fn",
+    [
+        git_inspection.show_commits_on_branch,
+        git_inspection.show_diff_committed,
+    ],
+)
+def test_branch_comparison_fetches_the_remote_of_the_base(
+    make_repo_with_remote: tuple[Path, Path],
+    show_fn: Callable[..., None],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    upstream_commit_hash = vtest_helpers.add_upstream_remote_ahead(repo_dir)
+    vtest_helpers.git(["checkout", "-b", "feature"], cwd=repo_dir)
+    show_fn(base="upstream/main")
+    assert vtest_helpers.git(["rev-parse", "upstream/main"], cwd=repo_dir).stdout.strip() == upstream_commit_hash
 
 
 ## } SCRIPT

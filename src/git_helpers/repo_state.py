@@ -233,6 +233,54 @@ def get_default_branch_name(
 
 
 @dataclass(frozen=True)
+class RemoteBranch:
+    """A branch on a configured remote."""
+    remote_name: str
+    branch_name: str
+
+    @property
+    def ref_name(
+        self,
+    ) -> str:
+        """The name git commands take for the branch, e.g. 'origin/main'."""
+        return f"{self.remote_name}/{self.branch_name}"
+
+
+def resolve_remote_branch(
+    ref_name: str,
+) -> RemoteBranch:
+    """Split a name such as 'origin/fix/my-bug' into its remote and branch; exit with an error if it does not start with a configured remote."""
+    ## match against the configured remotes, since the first part of 'fix/my-bug' is not a remote.
+    for remote_name in get_remote_names():
+        branch_name = ref_name.removeprefix(f"{remote_name}/")
+        if branch_name not in ("", ref_name):
+            return RemoteBranch(
+                remote_name=remote_name,
+                branch_name=branch_name,
+            )
+    example_remote_name = find_default_remote_name() or "origin"
+    manage_log.exit_with_error(
+        f"'{ref_name}' does not start with a configured remote; did you mean '{example_remote_name}/{ref_name}'?",
+    )
+
+
+def choose_remote_name(
+    *,
+    base_name: str | None,
+) -> str:
+    """Return the remote that `base_name` is on, which may not be the default one, e.g. upstream/main in a fork; the default remote if it is None."""
+    if base_name is None:
+        return get_default_remote_name()
+    else:
+        remote_name = resolve_remote_branch(base_name).remote_name
+        manage_log.log_outcome(
+            f"using '{remote_name}', the remote of the given base",
+            status=manage_log.OutcomeStatus.SUCCESS,
+        )
+        return remote_name
+
+
+@dataclass(frozen=True)
 class Upstream:
     """The branch a local branch pulls from and pushes to; `remote_name` is '.' when it is another local branch."""
     remote_name: str

@@ -206,6 +206,7 @@ GitHelpers/
 │   └── git_helpers/
 │       ├── user_interface.py  # [entrypoint] the command table and main()
 │       ├── repo_state.py  # [internal] repo state queries and guards
+│       ├── fetch_refs.py  # [internal] the fetch shared by commands that read a remote branch
 │       ├── commands/
 │       │   ├── git_config.py  # global git config commands
 │       │   ├── git_inspection.py  # read-only inspection commands
