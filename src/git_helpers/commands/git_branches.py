@@ -8,7 +8,7 @@
 from huginn import cmd_args, manage_cli, manage_log, manage_shell
 
 ## local
-from git_helpers import repo_state
+from git_helpers import delete_local_branch, repo_state
 
 ##
 ## === HELPERS
@@ -40,17 +40,10 @@ def cmd_delete_local_branch(
     """Safely delete a local branch; refuses if it has unmerged commits."""
     repo_state.require_repo()
     manage_log.log_task("deleting local branch (-d)")
-    ## `-d` is the safe delete: git refuses if the branch has commits that
-    ## haven't been merged into its upstream or HEAD. Use `-D` to force.
-    ## `--` separates the flag from the branch name to avoid ambiguity.
-    cmd_delete_branch = [
-        "git",
-        "branch",
-        "-d",
-        "--",
-        branch_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_delete_branch)
+    delete_local_branch.delete_if_merged(
+        branch_name=branch_name,
+        raise_error=True,
+    )
     manage_log.log_outcome(
         f"deleted local branch '{branch_name}'",
         status=manage_log.OutcomeStatus.SUCCESS,
@@ -91,26 +84,12 @@ def _delete_gone_locals() -> None:
         "found [gone] local branches",
         items={"gone branches": " ".join(gone_branches)},
     )
-    manage_log.log_task("deleting [gone] local branches (-d)")
+    manage_log.log_task("deleting [gone] local branches (-d; -D only if squash-merged)")
     skipped_branches: list[str] = []
     for branch_name in gone_branches:
-        cmd_delete_gone_branch = [
-            "git",
-            "branch",
-            "-d",
-            "--",
-            branch_name,
-        ]
-        branch_was_deleted = manage_shell.run_cmd_and_show_output(
-            cmd_parts=cmd_delete_gone_branch,
-            raise_error=False,
-        )
+        branch_was_deleted = delete_local_branch.delete_gone_branch(branch_name=branch_name)
         if not branch_was_deleted:
             skipped_branches.append(branch_name)
-            manage_log.log_note(
-                f"kept '{branch_name}' (unmerged commits; likely squash-merged: "
-                "run 'git_helpers force-delete-gone' to force-delete all [gone] branches with -D)",
-            )
     deleted_count = len(gone_branches) - len(skipped_branches)
     if skipped_branches:
         manage_log.log_outcome(
@@ -155,14 +134,10 @@ def cmd_force_delete_gone() -> None:
     )
     manage_log.log_task("force-deleting [gone] local branches (-D)")
     for branch_name in gone_branches:
-        cmd_force_delete_branch = [
-            "git",
-            "branch",
-            "-D",
-            "--",
-            branch_name,
-        ]
-        manage_shell.run_cmd_and_show_output(cmd_parts=cmd_force_delete_branch)
+        delete_local_branch.force_delete(
+            branch_name=branch_name,
+            raise_error=True,
+        )
     manage_log.log_outcome(
         "force-deleted [gone] local branches",
         status=manage_log.OutcomeStatus.SUCCESS,
@@ -275,15 +250,8 @@ def _delete_merged_locals(
     manage_log.log_task("deleting merged local branches (-d)")
     skipped_branches: list[str] = []
     for branch_name in branches_to_delete:
-        cmd_delete_merged_branch = [
-            "git",
-            "branch",
-            "-d",
-            "--",
-            branch_name,
-        ]
-        branch_was_deleted = manage_shell.run_cmd_and_show_output(
-            cmd_parts=cmd_delete_merged_branch,
+        branch_was_deleted = delete_local_branch.delete_if_merged(
+            branch_name=branch_name,
             raise_error=False,
         )
         if not branch_was_deleted:

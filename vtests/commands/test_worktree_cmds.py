@@ -277,6 +277,27 @@ def test_remove_worktree_fails_when_no_worktree_found(
 
 
 ##
+## === prune-worktrees
+##
+
+
+def test_prune_worktrees_deletes_only_the_squash_merged_branch(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    vtest_helpers.make_gone_branch(repo_dir, "squashed", squash_into_main=True)
+    vtest_helpers.make_gone_branch(repo_dir, "closed-unmerged", squash_into_main=False)
+    ## create-worktree would look for the deleted remote branch, so add the worktrees directly
+    for branch_name in ["squashed", "closed-unmerged"]:
+        worktree_path = worktree_path_for(repo_dir, branch_name)
+        vtest_helpers.git(["worktree", "add", str(worktree_path), branch_name], cwd=repo_dir)
+    git_worktrees.cmd_prune_worktrees()
+    assert not worktree_path_for(repo_dir, "squashed").exists()
+    assert not worktree_path_for(repo_dir, "closed-unmerged").exists()
+    assert sorted(vtest_helpers.local_branches(repo_dir)) == ["closed-unmerged", "main"]
+
+
+##
 ## === rename-branch
 ##
 

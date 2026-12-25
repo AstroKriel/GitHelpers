@@ -99,4 +99,25 @@ def upstream_of(
         return ""
 
 
+def make_gone_branch(
+    repo_dir: Path,
+    branch_name: str,
+    *,
+    squash_into_main: bool,
+) -> None:
+    """Push a branch with two commits, move main on, optionally squash the branch into it, then delete the remote branch."""
+    git(["remote", "set-head", "origin", "main"], cwd=repo_dir)
+    git(["checkout", "-b", branch_name], cwd=repo_dir)
+    for commit_msg in ["first", "second"]:
+        make_commit(repo_dir, msg=commit_msg, filename=f"{branch_name}.txt")
+    git(["push", "-u", "origin", branch_name], cwd=repo_dir)
+    git(["checkout", "main"], cwd=repo_dir)
+    make_commit(repo_dir, msg="main work", filename="main.txt")
+    if squash_into_main:
+        git(["merge", "--squash", branch_name], cwd=repo_dir)
+        git(["commit", "-m", f"squash {branch_name}"], cwd=repo_dir)
+    git(["push", "origin", "main"], cwd=repo_dir)
+    git(["push", "origin", "--delete", branch_name], cwd=repo_dir)
+
+
 ## } SCRIPT

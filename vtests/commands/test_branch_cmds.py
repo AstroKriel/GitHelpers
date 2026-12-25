@@ -86,6 +86,28 @@ def test_prune_gone_locals_leaves_active_branches(
     assert "active-branch" in vtest_helpers.local_branches(repo_dir)
 
 
+def test_prune_gone_locals_deletes_only_the_squash_merged_branch(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    vtest_helpers.make_gone_branch(repo_dir, "squashed", squash_into_main=True)
+    vtest_helpers.make_gone_branch(repo_dir, "closed-unmerged", squash_into_main=False)
+    git_branches.cmd_prune_gone_locals()
+    assert sorted(vtest_helpers.local_branches(repo_dir)) == ["closed-unmerged", "main"]
+
+
+def test_prune_gone_locals_keeps_squash_merged_branch_with_worktree(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    ## git refuses to delete a checked-out branch; the command must go on to the other branches
+    vtest_helpers.make_gone_branch(repo_dir, "checked-out", squash_into_main=True)
+    vtest_helpers.make_gone_branch(repo_dir, "squashed", squash_into_main=True)
+    vtest_helpers.git(["worktree", "add", str(repo_dir.parent / "checked-out"), "checked-out"], cwd=repo_dir)
+    git_branches.cmd_prune_gone_locals()
+    assert sorted(vtest_helpers.local_branches(repo_dir)) == ["checked-out", "main"]
+
+
 ##
 ## === prune-merged-locals
 ##
