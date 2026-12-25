@@ -607,8 +607,8 @@ def _ensure_branch_is_ready_to_squash(
     in_progress_operation = repo_state.find_in_progress_operation()
     if in_progress_operation is not None:
         manage_log.exit_with_error(f"a {in_progress_operation} is in progress; finish or abort it first")
-    index_is_clean = repo_state.check_index_is_clean()
-    if not index_is_clean:
+    worktree_changes = repo_state.find_worktree_changes()
+    if worktree_changes.staged_paths:
         manage_log.exit_with_error("staged changes would end up in the squash commit; commit or unstage them first")
     cmd_check_branch_exists = [
         "git",

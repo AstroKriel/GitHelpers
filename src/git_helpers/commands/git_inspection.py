@@ -83,10 +83,6 @@ def show_repo_state() -> None:
         upstream_text = "none"
     else:
         upstream_text = repo_state_snapshot.upstream.ref_name
-    if repo_state_snapshot.worktree_is_clean:
-        worktree_text = "clean"
-    else:
-        worktree_text = "has uncommitted changes"
     rows = {
         "repo root": str(repo_state_snapshot.repo_root),
         "git dir": str(repo_state_snapshot.git_dir),
@@ -96,7 +92,7 @@ def show_repo_state() -> None:
         "current branch": _describe(repo_state_snapshot.current_branch_name, none_text="none (HEAD is detached)"),
         "HEAD commit": _describe(repo_state_snapshot.head_commit_hash, none_text="none (no commits yet)"),
         "upstream": upstream_text,
-        "worktree": worktree_text,
+        "worktree": repo_state_snapshot.worktree_changes.summary,
         "in-progress operation": _describe(repo_state_snapshot.in_progress_operation, none_text="none"),
         "worktrees": " ".join(repo_state_snapshot.worktree_paths),
     }

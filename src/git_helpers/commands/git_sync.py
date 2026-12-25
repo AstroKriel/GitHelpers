@@ -137,8 +137,8 @@ def cmd_sync_branch(
     branch_name = repo_state.get_attached_branch_name()
     manage_log.log_task("choosing the remote")
     remote_name = repo_state.choose_remote_name(base_name=base_name)
-    manage_log.log_task("checking the worktree is clean")
-    repo_state.ensure_clean_worktree(allow_dirty=allow_dirty)
+    manage_log.log_task("checking tracked files for uncommitted changes")
+    repo_state.ensure_no_tracked_changes(allow_dirty=allow_dirty)
     manage_log.log_task(f"fetching latest refs from '{remote_name}'")
     ## fetch before any merge/pull so we're working with up-to-date remote refs.
     fetch_refs.fetch_remote(remote_name=remote_name)

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 ## local
+from git_helpers.commands import git_inspection
 from git_helpers.summary import git_scan
 from vtests import helpers as vtest_helpers
 from vtests.summary import conftest as summary_conftest
@@ -208,7 +209,7 @@ class TestGetRepoStatus_DirtyFiles:
             repo_path=repo,
             is_fetching=False,
         )
-        assert status.dirty_files == 0
+        assert status.worktree_changes.is_clean
 
     def test_dirty_repo_counts_modified_files(
         self,
@@ -220,7 +221,27 @@ class TestGetRepoStatus_DirtyFiles:
             repo_path=repo,
             is_fetching=False,
         )
-        assert status.dirty_files == 1
+        assert status.worktree_changes.untracked_paths == ["dirty.txt"]
+
+
+    def test_untracked_file_reads_the_same_in_scan_repos_and_show_repo_state(
+        self,
+        scan_root: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        repo = summary_conftest.make_repo_at(scan_root / "proj")
+        (repo / "untracked.txt").write_text("new")
+        git_scan.scan_repos(
+            depth=1,
+            no_fetch=True,
+        )
+        scan_output = capsys.readouterr()
+        monkeypatch.chdir(repo)
+        git_inspection.show_repo_state()
+        repo_state_output = capsys.readouterr()
+        assert "1 untracked" in scan_output.err
+        assert "1 untracked" in repo_state_output.out
 
 
 class TestGetRepoStatus_Diverged:

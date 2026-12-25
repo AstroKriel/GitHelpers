@@ -39,6 +39,15 @@ def test_sync_branch_proceeds_with_allow_dirty(
     git_sync.cmd_sync_branch(allow_dirty=True)
 
 
+def test_sync_branch_proceeds_with_untracked_files(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    (repo_dir / "untracked.txt").write_text("not tracked")
+    git_sync.cmd_sync_branch(allow_dirty=False)
+    assert (repo_dir / "untracked.txt").exists()
+
+
 def test_sync_branch_pulls_remote_commits(
     make_repo_with_remote: tuple[Path, Path],
 ) -> None:

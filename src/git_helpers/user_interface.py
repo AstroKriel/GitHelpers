@@ -381,7 +381,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                         ),
                         cmd_args.FlagArgument(
                             long_arg_name="allow-dirty",
-                            description="skip the clean worktree check",
+                            description="skip the check for uncommitted changes to tracked files",
                         ),
                     ],
                 ),
