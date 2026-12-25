@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from huginn import manage_log, manage_shell
 
 ## local
-from git_helpers import repo_state
+from git_helpers import delete_local_branch, repo_state
 
 ##
 ## === DATA TYPES
@@ -267,15 +267,8 @@ def cmd_remove_worktree(
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_remove)
     manage_log.log_task("deleting local branch (-d)")
-    cmd_delete_branch = [
-        "git",
-        "branch",
-        "-d",
-        "--",
-        branch_name,
-    ]
-    branch_was_deleted = manage_shell.run_cmd_and_show_output(
-        cmd_parts=cmd_delete_branch,
+    branch_was_deleted = delete_local_branch.delete_if_merged(
+        branch_name=branch_name,
         raise_error=False,
     )
     if branch_was_deleted:
@@ -292,7 +285,11 @@ def cmd_remove_worktree(
             items={"worktree path": worktree_path},
         )
     elif branch_verdict.is_finished:
-        _force_delete_branch(branch_name=branch_name)
+        manage_log.log_task("force-deleting local branch (-D)")
+        delete_local_branch.force_delete(
+            branch_name=branch_name,
+            raise_error=True,
+        )
         manage_log.log_outcome(
             f"removed worktree for '{branch_name}' and force-deleted the branch: {branch_verdict.reason}",
             status=manage_log.OutcomeStatus.SUCCESS,
@@ -358,21 +355,6 @@ def _get_branch_verdict(
             )
 
 
-def _force_delete_branch(
-    *,
-    branch_name: str,
-) -> None:
-    manage_log.log_task("force-deleting local branch (-D)")
-    cmd_force_delete_branch = [
-        "git",
-        "branch",
-        "-D",
-        "--",
-        branch_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_force_delete_branch)
-
-
 def cmd_prune_worktrees() -> None:
     """Remove worktrees whose upstream branch has been deleted and delete their local branches."""
     repo_state.require_repo()
@@ -432,24 +414,10 @@ def cmd_prune_worktrees() -> None:
             ]
             manage_shell.run_cmd_and_show_output(cmd_parts=cmd_remove)
             removed_worktree_paths.append(worktree_path)
-            manage_log.log_task(f"deleting local branch '{branch_name}' (-d)")
-            cmd_delete_branch = [
-                "git",
-                "branch",
-                "-d",
-                "--",
-                branch_name,
-            ]
-            branch_was_deleted = manage_shell.run_cmd_and_show_output(
-                cmd_parts=cmd_delete_branch,
-                raise_error=False,
-            )
+            manage_log.log_task(f"deleting local branch '{branch_name}' (-d; -D only if squash-merged)")
+            branch_was_deleted = delete_local_branch.delete_gone_branch(branch_name=branch_name)
             if not branch_was_deleted:
                 kept_branches.append(branch_name)
-                manage_log.log_note(
-                    f"kept '{branch_name}' (unmerged commits; likely squash-merged: "
-                    "run 'git_helpers force-delete-gone' to force-delete all [gone] branches with -D)",
-                )
     all_prune_items = {
         "removed worktrees": " ".join(removed_worktree_paths),
         "kept worktrees": " ".join(kept_worktree_paths),

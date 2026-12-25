@@ -471,13 +471,13 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                 ),
                 manage_cli.Command(
                     name="prune-gone-locals",
-                    description="delete local branches whose remote counterpart has been deleted",
+                    description="delete local branches whose remote counterpart has been deleted; keeps unmerged ones",
                     fn=git_branches.cmd_prune_gone_locals,
                 ),
                 manage_cli.Command(
                     name="force-delete-gone",
                     description=
-                    "force-delete [gone] local branches regardless of merge status (use for squash-merged branches)",
+                    "force-delete [gone] local branches regardless of merge status, including unmerged work",
                     fn=git_branches.cmd_force_delete_gone,
                 ),
                 manage_cli.Command(

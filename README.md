@@ -109,8 +109,8 @@ git_helpers create-branch-from-remote <name> <remote/branch>  # create and push 
 git_helpers track-remote-branch <remote/branch> [name]        # create a local tracking branch for an existing remote branch and check it out
 git_helpers squash-merge <branch> [--message msg]             # squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message
 git_helpers delete-local-branch <name>                        # delete a local branch safely (refuses if it has unmerged commits)
-git_helpers prune-gone-locals                                 # delete local branches whose remote counterpart has been deleted; skips branches with unmerged commits (e.g. squash-merged) and reports them
-git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status; use after prune-gone-locals skips squash-merged branches
+git_helpers prune-gone-locals                                 # delete local branches whose remote counterpart has been deleted; force-deletes one only if a remote default branch already has its change (e.g. squash-merged); keeps the rest and reports them
+git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status, including unmerged work; prune-gone-locals already deletes the squash-merged ones
 git_helpers prune-merged-locals [remote/branch]               # delete local branches whose commits are already in the base branch; keeps main, master, and the default branch of every remote
 git_helpers cleanup-local-branches [remote/branch]            # delete all gone and merged local branches in one step
 git_helpers prune-merged-remotes [remote/branch]              # delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; keeps main, master, and the remote default; asks first
@@ -124,7 +124,7 @@ git_helpers create-worktree <branch> [path] [--base ref]  # create a worktree fo
                                                           # path defaults to ../<repo>-worktrees/<branch-slug> beside the main checkout (for a submodule, beside its checkout); other commands accept worktrees anywhere
                                                           # with --base, creates <branch> fresh from ref (e.g. upstream/development) instead of worktree-ing an existing branch
 git_helpers remove-worktree <branch>                      # remove a worktree and delete its local branch; force-deletes it only if its change is in the main checkout branch (e.g. squash-merged) or its pushed remote branch was deleted; a never-pushed, unmerged branch is kept
-git_helpers prune-worktrees                               # remove all worktrees whose upstream branch has been deleted and delete their local branches
+git_helpers prune-worktrees                               # remove all worktrees whose upstream branch has been deleted and delete their local branches; keeps a branch whose change is not in a remote default branch
 ```
 
 **Submodules**
@@ -207,6 +207,7 @@ GitHelpers/
 │       ├── user_interface.py  # [entrypoint] the command table and main()
 │       ├── repo_state.py  # [internal] repo state queries and guards
 │       ├── fetch_refs.py  # [internal] the fetch shared by commands that read a remote branch
+│       ├── delete_local_branch.py  # [internal] the one place local branches are deleted
 │       ├── commands/
 │       │   ├── git_config.py  # global git config commands
 │       │   ├── git_inspection.py  # read-only inspection commands
