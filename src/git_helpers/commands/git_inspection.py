@@ -101,16 +101,10 @@ def show_repo_state() -> None:
 def show_current_commit_hash() -> None:
     """Print the full commit hash that HEAD currently points to."""
     repo_state.require_repo()
-    cmd_show_current_commit_hash = [
-        "git",
-        "rev-parse",
-        "HEAD",
-    ]
-    current_commit_hash = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_show_current_commit_hash,
-        raise_error=True,
-    )
-    manage_log.log_return(current_commit_hash)
+    head_commit_hash = repo_state.find_head_commit_hash()
+    if head_commit_hash is None:
+        manage_log.exit_with_error("no commits yet, so there is no commit hash to show")
+    manage_log.log_return(head_commit_hash)
 
 
 def show_branches_status() -> None:

@@ -547,6 +547,18 @@ def test_show_current_commit_hash_prints_correct_hash(
     assert commit_hash in out
 
 
+def test_show_current_commit_hash_exits_without_commits(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    vtest_helpers.git(["init", "-b", "main"], cwd=tmp_path)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit):
+        git_inspection.show_current_commit_hash()
+    assert "no commits yet" in capsys.readouterr().err
+
+
 ##
 ## === show-commit-info
 ##
