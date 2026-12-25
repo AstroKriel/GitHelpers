@@ -93,6 +93,28 @@ def test_sync_branch_with_explicit_base(
     )
 
 
+def test_sync_branch_fetches_the_remote_of_an_explicit_base(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    upstream_commit_hash = vtest_helpers.add_upstream_remote_ahead(repo_dir)
+    git_sync.cmd_sync_branch(
+        base_name="upstream/main",
+        allow_dirty=False,
+    )
+    assert vtest_helpers.git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip() == upstream_commit_hash
+
+
+def test_sync_branch_exits_when_base_is_not_on_a_configured_remote(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    with pytest.raises(SystemExit):
+        git_sync.cmd_sync_branch(
+            base_name="fix/my-bug",
+            allow_dirty=False,
+        )
+
+
 ##
 ## === rename-last-commit
 ##
@@ -122,6 +144,22 @@ def test_rename_last_commit_preserves_hash_prefix(
     git_sync.cmd_rename_last_commit(msg=["amended"])
     commit_hash_after = vtest_helpers.head_commit_hash(make_repo_)
     assert commit_hash_before != commit_hash_after
+
+
+def test_rename_last_commit_leaves_staged_changes_staged(
+    make_repo_: Path,
+) -> None:
+    (make_repo_ / "staged.txt").write_text("content")
+    vtest_helpers.git(["add", "staged.txt"], cwd=make_repo_)
+    git_sync.cmd_rename_last_commit(msg=["new", "message"])
+    files_in_last_commit = vtest_helpers.git(
+        ["show", "--name-only", "--format=", "HEAD"],
+        cwd=make_repo_,
+    ).stdout
+    staged_files = vtest_helpers.git(["diff", "--cached", "--name-only"], cwd=make_repo_).stdout
+    assert vtest_helpers.current_commit_msg(make_repo_) == "new message"
+    assert "staged.txt" not in files_in_last_commit
+    assert staged_files.split() == ["staged.txt"]
 
 
 ##

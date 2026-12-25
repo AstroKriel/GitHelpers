@@ -8,7 +8,11 @@
 from huginn import cmd_args, manage_cli, manage_log, manage_shell
 
 ## local
-from git_helpers import delete_local_branch, repo_state
+from git_helpers import (
+    delete_local_branch,
+    fetch_refs,
+    repo_state,
+)
 
 ##
 ## === HELPERS
@@ -189,9 +193,7 @@ def _choose_base_name(
                 f"no base given, so using the remote default '{base_name}'",
                 status=manage_log.OutcomeStatus.SUCCESS,
             )
-    if "/" not in base_name:
-        manage_log.exit_with_error("base must be remote-qualified, e.g. origin/main")
-    return base_name
+    return repo_state.resolve_remote_branch(base_name).ref_name
 
 
 def _delete_merged_locals(
@@ -201,17 +203,18 @@ def _delete_merged_locals(
 ) -> None:
     base_name = _choose_base_name(base_name=base_name)
     manage_log.log_task(
-        f"finding local branches merged into '{base_name}' (excluding current, main/master, and worktrees)",
+        f"finding local branches merged into '{base_name}' (excluding current, protected, and worktrees)",
     )
     ## `--merged <ref>` lists branches whose tip is reachable from <ref>, meaning all their
     ## commits are already in <ref>'s history. This is blind to uncommitted or untracked work
     ## sitting in a branch's worktree, so a freshly branched worktree with zero unique commits
     ## looks identical to a genuinely merged one; treat "has a worktree" as its own protected
-    ## category, on top of: never delete the current branch, main, or master even if technically
-    ## merged (main/master are protected by convention; current branch can't be deleted while
-    ## checked out).
+    ## category, on top of: never delete the current branch (it is checked out) or a protected
+    ## branch, even if technically merged. A local branch has no remote of its own, so the
+    ## default branch of every remote is protected.
     worktree_branches = repo_state.branches_with_worktrees()
-    excluded_branches = {current_branch_name, "main", "master"} | worktree_branches
+    protected_branches = repo_state.get_protected_branch_names(remote_names=repo_state.get_remote_names())
+    excluded_branches = {current_branch_name} | protected_branches | worktree_branches
     cmd_list_merged_branches = [
         "git",
         "branch",
@@ -294,8 +297,6 @@ def cmd_cleanup_local_branches(
 ##
 ## === REMOTE BRANCH COMMANDS
 ##
-
-PROTECTED_BRANCH_NAMES = {"main", "master"}
 
 
 def _list_remote_branch_names(
@@ -395,11 +396,14 @@ def cmd_prune_merged_remotes(
     listed and kept, for `delete-remote-branch` to remove by name.
     """
     repo_state.require_repo()
-    _fetch_prune()
+    manage_log.log_task("choosing the remote")
+    remote_name = repo_state.choose_remote_name(base_name=base_name)
+    manage_log.log_task(f"fetching latest refs from '{remote_name}'")
+    fetch_refs.fetch_remote(remote_name=remote_name)
     base_name = _choose_base_name(base_name=base_name)
-    remote_name, base_branch_name = base_name.split("/", 1)
+    base_branch_name = repo_state.resolve_remote_branch(base_name).branch_name
     manage_log.log_task(f"checking which branches on '{remote_name}' are merged into '{base_name}'")
-    excluded_branch_names = PROTECTED_BRANCH_NAMES | {base_branch_name}
+    excluded_branch_names = repo_state.get_protected_branch_names(remote_names=[remote_name]) | {base_branch_name}
     candidate_branch_names = [
         _branch_name
         for _branch_name in _list_remote_branch_names(remote_name=remote_name)
@@ -448,20 +452,14 @@ def cmd_delete_remote_branch(
 ) -> None:
     """Delete one branch from its remote after a yes at the prompt, showing its tip commit first so it can be restored."""
     repo_state.require_repo()
-    if "/" not in remote_branch:
-        manage_log.exit_with_error("argument must be remote-qualified, e.g. origin/feature-x")
-    remote_name, branch_name = remote_branch.split("/", 1)
+    resolved_remote_branch = repo_state.resolve_remote_branch(remote_branch)
+    remote_name = resolved_remote_branch.remote_name
+    branch_name = resolved_remote_branch.branch_name
     manage_log.log_task("fetching latest remote refs")
-    cmd_fetch_remote = [
-        "git",
-        "fetch",
-        "--prune",
-        remote_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    fetch_refs.fetch_remote(remote_name=remote_name)
     manage_log.log_task(f"checking '{remote_branch}'")
-    default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
-    if (branch_name in PROTECTED_BRANCH_NAMES) or (branch_name == default_branch_name):
+    protected_branch_names = repo_state.get_protected_branch_names(remote_names=[remote_name])
+    if branch_name in protected_branch_names:
         manage_log.exit_with_error(f"refusing to delete '{remote_branch}': it is main, master, or the remote default")
     if branch_name not in _list_remote_branch_names(remote_name=remote_name):
         manage_log.exit_with_error(f"no branch '{branch_name}' on '{remote_name}'")
@@ -482,19 +480,12 @@ def cmd_track_remote_branch(
 ) -> None:
     """Create a local branch that tracks an existing remote branch and check it out."""
     repo_state.require_repo()
-    if "/" not in remote_branch:
-        manage_log.exit_with_error("argument must be remote-qualified, e.g. origin/feature-x")
+    resolved_remote_branch = repo_state.resolve_remote_branch(remote_branch)
     ## default the local name to the branch part after the remote prefix
     ## (e.g. "origin/feature-x" -> "feature-x").
-    local_branch_name = local_branch or remote_branch.split("/", 1)[1]
+    local_branch_name = local_branch or resolved_remote_branch.branch_name
     manage_log.log_task("fetching latest remote refs")
-    cmd_fetch_remote = [
-        "git",
-        "fetch",
-        "--prune",
-        remote_branch.split("/")[0],
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    fetch_refs.fetch_remote(remote_name=resolved_remote_branch.remote_name)
     manage_log.log_task("creating local branch and setting it to track the remote branch")
     ## `switch -c` creates and checks out the new branch.
     ## `--track` configures the upstream so future pull/push know where to go.
@@ -522,13 +513,7 @@ def cmd_create_branch_from_default(
     manage_log.log_task("choosing the remote")
     default_remote_name = repo_state.get_default_remote_name()
     manage_log.log_task("fetching remote refs")
-    cmd_fetch_remote = [
-        "git",
-        "fetch",
-        "--prune",
-        default_remote_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    fetch_refs.fetch_remote(remote_name=default_remote_name)
     manage_log.log_task("discovering remote default branch (<remote>/HEAD)")
     default_branch_name = repo_state.get_default_branch_name(remote_name=default_remote_name)
     if default_branch_name is None:
@@ -572,18 +557,12 @@ def cmd_create_branch_from_remote(
 ) -> None:
     """Create a new branch from an explicit remote ref and publish it with upstream set."""
     repo_state.require_repo()
-    if "/" not in start_ref:
-        manage_log.exit_with_error("startpoint must be remote-qualified, e.g. origin/development")
-    manage_log.log_task("choosing the remote")
+    start_remote_branch = repo_state.resolve_remote_branch(start_ref)
+    ## the new branch is published to the default remote, whichever remote it starts from.
+    manage_log.log_task("choosing the remote to publish to")
     default_remote_name = repo_state.get_default_remote_name()
-    manage_log.log_task("fetching remote refs")
-    cmd_fetch_remote = [
-        "git",
-        "fetch",
-        "--prune",
-        default_remote_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    manage_log.log_task(f"fetching latest refs from '{start_remote_branch.remote_name}'")
+    fetch_refs.fetch_remote(remote_name=start_remote_branch.remote_name)
     manage_log.log_task("creating local branch from explicit start point (no tracking)")
     ## `--no-track`: don't track the start point; the branch will track its own
     ## remote counterpart after the push below, not the branch it was cut from.
@@ -677,14 +656,7 @@ def _ensure_target_branch_is_not_behind(
     target_branch_name: str,
     upstream: repo_state.Upstream,
 ) -> None:
-    cmd_fetch_remote = [
-        "git",
-        "fetch",
-        "--prune",
-        "--quiet",
-        upstream.remote_name,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_fetch_remote)
+    fetch_refs.fetch_remote(remote_name=upstream.remote_name)
     ahead_behind_counts = repo_state.count_commits_ahead_behind(
         ref_name=target_branch_name,
         upstream_ref_name=upstream.ref_name,

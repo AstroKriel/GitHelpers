@@ -111,9 +111,9 @@ git_helpers squash-merge <branch> [--message msg]             # squash a local b
 git_helpers delete-local-branch <name>                        # delete a local branch safely (refuses if it has unmerged commits)
 git_helpers prune-gone-locals                                 # delete local branches whose remote counterpart has been deleted; force-deletes one only if a remote default branch already has its change (e.g. squash-merged); keeps the rest and reports them
 git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status, including unmerged work; prune-gone-locals already deletes the squash-merged ones
-git_helpers prune-merged-locals [remote/branch]               # delete local branches whose commits are already in the base branch
+git_helpers prune-merged-locals [remote/branch]               # delete local branches whose commits are already in the base branch; keeps main, master, and the default branch of every remote
 git_helpers cleanup-local-branches [remote/branch]            # delete all gone and merged local branches in one step
-git_helpers prune-merged-remotes [remote/branch]              # delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; asks first
+git_helpers prune-merged-remotes [remote/branch]              # delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; keeps main, master, and the remote default; asks first
 git_helpers delete-remote-branch <remote/branch>              # delete one branch from its remote, showing its tip commit first so it can be restored; asks first
 git_helpers rename-branch <new-name>                          # rename the current branch; moves and relinks its worktree if it sits where create-worktree puts it, otherwise leaves it in place
 ```
@@ -206,6 +206,7 @@ GitHelpers/
 │   └── git_helpers/
 │       ├── user_interface.py  # [entrypoint] the command table and main()
 │       ├── repo_state.py  # [internal] repo state queries and guards
+│       ├── fetch_refs.py  # [internal] the fetch shared by commands that read a remote branch
 │       ├── delete_local_branch.py  # [internal] the one place local branches are deleted
 │       ├── commands/
 │       │   ├── git_config.py  # global git config commands

@@ -197,11 +197,11 @@ def get_default_remote_name() -> str:
     return default_remote_name
 
 
-def get_default_branch_name(
+def find_default_branch_name(
     *,
     remote_name: str,
 ) -> str | None:
-    """Return the default branch the remote advertises, or None if it advertises none."""
+    """Return the default branch the remote advertises, or None if it advertises none; reports nothing."""
     require_repo()
     ## `refs/remotes/<remote>/HEAD` is a symbolic ref that the remote sets to
     ## point at its default branch (e.g. refs/remotes/origin/HEAD -> origin/main).
@@ -218,18 +218,98 @@ def get_default_branch_name(
         raise_error=False,
     )
     if not ref_value:
+        return None
+    ## strip the leading "refs/remotes/<remote>/" to get just the branch name.
+    return ref_value.removeprefix(f"refs/remotes/{remote_name}/")
+
+
+def get_default_branch_name(
+    *,
+    remote_name: str,
+) -> str | None:
+    """Return the default branch the remote advertises, or None if it advertises none; reports which."""
+    default_branch_name = find_default_branch_name(remote_name=remote_name)
+    if default_branch_name is None:
         manage_log.log_outcome(
             "no remote default branch advertised",
             status=manage_log.OutcomeStatus.WARNING,
         )
         return None
-    ## strip the leading "refs/remotes/<remote>/" to get just the branch name.
-    default_branch_name = ref_value.removeprefix(f"refs/remotes/{remote_name}/")
     manage_log.log_outcome(
         f"remote default branch is '{default_branch_name}'",
         status=manage_log.OutcomeStatus.SUCCESS,
     )
     return default_branch_name
+
+
+ALWAYS_PROTECTED_BRANCH_NAMES = frozenset({"main", "master"})
+
+
+def get_protected_branch_names(
+    *,
+    remote_names: list[str],
+) -> set[str]:
+    """Return the branches that commands deleting merged or remote branches must keep: main, master, and the default branch of each given remote."""
+    protected_branch_names = set(ALWAYS_PROTECTED_BRANCH_NAMES)
+    for remote_name in remote_names:
+        default_branch_name = find_default_branch_name(remote_name=remote_name)
+        if default_branch_name is None:
+            manage_log.log_outcome(
+                f"the default branch of '{remote_name}' is unknown, so only main and master are protected for it; "
+                f"set it with 'git remote set-head {remote_name} --auto'",
+                status=manage_log.OutcomeStatus.WARNING,
+            )
+        else:
+            protected_branch_names.add(default_branch_name)
+    return protected_branch_names
+
+
+@dataclass(frozen=True)
+class RemoteBranch:
+    """A branch on a configured remote."""
+    remote_name: str
+    branch_name: str
+
+    @property
+    def ref_name(
+        self,
+    ) -> str:
+        """The name git commands take for the branch, e.g. 'origin/main'."""
+        return f"{self.remote_name}/{self.branch_name}"
+
+
+def resolve_remote_branch(
+    ref_name: str,
+) -> RemoteBranch:
+    """Split a name such as 'origin/fix/my-bug' into its remote and branch; exit with an error if it does not start with a configured remote."""
+    ## match against the configured remotes, since the first part of 'fix/my-bug' is not a remote.
+    for remote_name in get_remote_names():
+        branch_name = ref_name.removeprefix(f"{remote_name}/")
+        if branch_name not in ("", ref_name):
+            return RemoteBranch(
+                remote_name=remote_name,
+                branch_name=branch_name,
+            )
+    example_remote_name = find_default_remote_name() or "origin"
+    manage_log.exit_with_error(
+        f"'{ref_name}' does not start with a configured remote; did you mean '{example_remote_name}/{ref_name}'?",
+    )
+
+
+def choose_remote_name(
+    *,
+    base_name: str | None,
+) -> str:
+    """Return the remote that `base_name` is on, which may not be the default one, e.g. upstream/main in a fork; the default remote if it is None."""
+    if base_name is None:
+        return get_default_remote_name()
+    else:
+        remote_name = resolve_remote_branch(base_name).remote_name
+        manage_log.log_outcome(
+            f"using '{remote_name}', the remote of the given base",
+            status=manage_log.OutcomeStatus.SUCCESS,
+        )
+        return remote_name
 
 
 @dataclass(frozen=True)
