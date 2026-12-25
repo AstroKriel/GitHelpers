@@ -230,6 +230,20 @@ def test_create_branch_from_remote_sets_upstream(
     assert upstream == "origin/new-feature"
 
 
+def test_create_branch_from_remote_fetches_the_remote_of_the_start_ref(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    upstream_commit_hash = vtest_helpers.add_upstream_remote_ahead(repo_dir)
+    git_branches.cmd_create_branch_from_remote(
+        new_branch_name="new-feature",
+        start_ref="upstream/main",
+    )
+    assert vtest_helpers.git(["rev-parse", "new-feature"], cwd=repo_dir).stdout.strip() == upstream_commit_hash
+    ## the branch is still published to the default remote
+    assert vtest_helpers.upstream_of(repo_dir, "new-feature") == "origin/new-feature"
+
+
 ##
 ## === create-branch-from-default
 ##
@@ -394,6 +408,17 @@ def test_prune_merged_remotes_deletes_nothing_without_yes(
     _answer_prompts_with(monkeypatch, "n")
     git_branches.cmd_prune_merged_remotes(base_name="origin/main")
     assert sorted(_remote_branches(remote_dir)) == ["main", "merged"]
+
+
+def test_prune_merged_remotes_fetches_the_remote_of_the_base(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, _ = make_repo_with_remote
+    upstream_commit_hash = vtest_helpers.add_upstream_remote_ahead(repo_dir)
+    _answer_prompts_with(monkeypatch, "n")
+    git_branches.cmd_prune_merged_remotes(base_name="upstream/main")
+    assert vtest_helpers.git(["rev-parse", "upstream/main"], cwd=repo_dir).stdout.strip() == upstream_commit_hash
 
 
 ##

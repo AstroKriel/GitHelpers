@@ -99,4 +99,21 @@ def upstream_of(
         return ""
 
 
+def add_upstream_remote_ahead(
+    repo_dir: Path,
+) -> str:
+    """Add a second remote, 'upstream', whose main gains a commit after the last fetch; returns that commit's full hash."""
+    upstream_dir = repo_dir.parent / "upstream.git"
+    git(["init", "--bare", "-b", "main", str(upstream_dir)], cwd=repo_dir.parent)
+    git(["remote", "add", "upstream", str(upstream_dir)], cwd=repo_dir)
+    git(["push", "upstream", "main"], cwd=repo_dir)
+    second_dir = repo_dir.parent / "upstream_clone"
+    git(["clone", str(upstream_dir), str(second_dir)], cwd=repo_dir.parent)
+    for key, val in GIT_USER.items():
+        git(["config", key, val], cwd=second_dir)
+    make_commit(second_dir, msg="upstream update", filename="upstream.txt")
+    git(["push"], cwd=second_dir)
+    return git(["rev-parse", "HEAD"], cwd=second_dir).stdout.strip()
+
+
 ## } SCRIPT
