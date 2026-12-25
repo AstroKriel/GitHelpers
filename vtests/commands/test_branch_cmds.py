@@ -160,6 +160,19 @@ def test_prune_merged_locals_does_not_abort_on_worktree_branch(
     assert "merged-feature" not in vtest_helpers.local_branches(repo_dir)
 
 
+def test_prune_merged_locals_never_deletes_the_default_branch_of_any_remote(
+    make_repo_with_remote: tuple[Path, Path],
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    vtest_helpers.git(["remote", "add", "upstream", str(remote_dir)], cwd=repo_dir)
+    for remote_name, branch_name in [("origin", "development"), ("upstream", "trunk")]:
+        vtest_helpers.git(["branch", branch_name], cwd=repo_dir)
+        vtest_helpers.git(["push", remote_name, branch_name], cwd=repo_dir)
+        vtest_helpers.git(["remote", "set-head", remote_name, branch_name], cwd=repo_dir)
+    git_branches.cmd_prune_merged_locals(base_name="origin/main")
+    assert sorted(vtest_helpers.local_branches(repo_dir)) == ["development", "main", "trunk"]
+
+
 ##
 ## === track-remote-branch
 ##
@@ -395,6 +408,19 @@ def test_prune_merged_remotes_keeps_unmerged_branch(
     _answer_prompts_with(monkeypatch, "y")
     git_branches.cmd_prune_merged_remotes(base_name="origin/main")
     assert sorted(_remote_branches(remote_dir)) == ["main", "unmerged"]
+
+
+def test_prune_merged_remotes_never_deletes_the_default_branch(
+    make_repo_with_remote: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    for branch_name in ["development", "merged"]:
+        vtest_helpers.git(["push", "origin", f"main:refs/heads/{branch_name}"], cwd=repo_dir)
+    vtest_helpers.git(["remote", "set-head", "origin", "development"], cwd=repo_dir)
+    _answer_prompts_with(monkeypatch, "y")
+    git_branches.cmd_prune_merged_remotes(base_name="origin/main")
+    assert sorted(_remote_branches(remote_dir)) == ["development", "main"]
 
 
 def test_prune_merged_remotes_deletes_nothing_without_yes(

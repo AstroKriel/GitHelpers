@@ -224,17 +224,18 @@ def _delete_merged_locals(
 ) -> None:
     base_name = _choose_base_name(base_name=base_name)
     manage_log.log_task(
-        f"finding local branches merged into '{base_name}' (excluding current, main/master, and worktrees)",
+        f"finding local branches merged into '{base_name}' (excluding current, protected, and worktrees)",
     )
     ## `--merged <ref>` lists branches whose tip is reachable from <ref>, meaning all their
     ## commits are already in <ref>'s history. This is blind to uncommitted or untracked work
     ## sitting in a branch's worktree, so a freshly branched worktree with zero unique commits
     ## looks identical to a genuinely merged one; treat "has a worktree" as its own protected
-    ## category, on top of: never delete the current branch, main, or master even if technically
-    ## merged (main/master are protected by convention; current branch can't be deleted while
-    ## checked out).
+    ## category, on top of: never delete the current branch (it is checked out) or a protected
+    ## branch, even if technically merged. A local branch has no remote of its own, so the
+    ## default branch of every remote is protected.
     worktree_branches = repo_state.branches_with_worktrees()
-    excluded_branches = {current_branch_name, "main", "master"} | worktree_branches
+    protected_branches = repo_state.get_protected_branch_names(remote_names=repo_state.get_remote_names())
+    excluded_branches = {current_branch_name} | protected_branches | worktree_branches
     cmd_list_merged_branches = [
         "git",
         "branch",
@@ -324,8 +325,6 @@ def cmd_cleanup_local_branches(
 ##
 ## === REMOTE BRANCH COMMANDS
 ##
-
-PROTECTED_BRANCH_NAMES = {"main", "master"}
 
 
 def _list_remote_branch_names(
@@ -432,7 +431,7 @@ def cmd_prune_merged_remotes(
     base_name = _choose_base_name(base_name=base_name)
     base_branch_name = repo_state.resolve_remote_branch(base_name).branch_name
     manage_log.log_task(f"checking which branches on '{remote_name}' are merged into '{base_name}'")
-    excluded_branch_names = PROTECTED_BRANCH_NAMES | {base_branch_name}
+    excluded_branch_names = repo_state.get_protected_branch_names(remote_names=[remote_name]) | {base_branch_name}
     candidate_branch_names = [
         _branch_name
         for _branch_name in _list_remote_branch_names(remote_name=remote_name)
@@ -487,8 +486,8 @@ def cmd_delete_remote_branch(
     manage_log.log_task("fetching latest remote refs")
     fetch_refs.fetch_remote(remote_name=remote_name)
     manage_log.log_task(f"checking '{remote_branch}'")
-    default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
-    if (branch_name in PROTECTED_BRANCH_NAMES) or (branch_name == default_branch_name):
+    protected_branch_names = repo_state.get_protected_branch_names(remote_names=[remote_name])
+    if branch_name in protected_branch_names:
         manage_log.exit_with_error(f"refusing to delete '{remote_branch}': it is main, master, or the remote default")
     if branch_name not in _list_remote_branch_names(remote_name=remote_name):
         manage_log.exit_with_error(f"no branch '{branch_name}' on '{remote_name}'")

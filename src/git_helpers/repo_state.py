@@ -197,11 +197,11 @@ def get_default_remote_name() -> str:
     return default_remote_name
 
 
-def get_default_branch_name(
+def find_default_branch_name(
     *,
     remote_name: str,
 ) -> str | None:
-    """Return the default branch the remote advertises, or None if it advertises none."""
+    """Return the default branch the remote advertises, or None if it advertises none; reports nothing."""
     require_repo()
     ## `refs/remotes/<remote>/HEAD` is a symbolic ref that the remote sets to
     ## point at its default branch (e.g. refs/remotes/origin/HEAD -> origin/main).
@@ -218,18 +218,50 @@ def get_default_branch_name(
         raise_error=False,
     )
     if not ref_value:
+        return None
+    ## strip the leading "refs/remotes/<remote>/" to get just the branch name.
+    return ref_value.removeprefix(f"refs/remotes/{remote_name}/")
+
+
+def get_default_branch_name(
+    *,
+    remote_name: str,
+) -> str | None:
+    """Return the default branch the remote advertises, or None if it advertises none; reports which."""
+    default_branch_name = find_default_branch_name(remote_name=remote_name)
+    if default_branch_name is None:
         manage_log.log_outcome(
             "no remote default branch advertised",
             status=manage_log.OutcomeStatus.WARNING,
         )
         return None
-    ## strip the leading "refs/remotes/<remote>/" to get just the branch name.
-    default_branch_name = ref_value.removeprefix(f"refs/remotes/{remote_name}/")
     manage_log.log_outcome(
         f"remote default branch is '{default_branch_name}'",
         status=manage_log.OutcomeStatus.SUCCESS,
     )
     return default_branch_name
+
+
+ALWAYS_PROTECTED_BRANCH_NAMES = frozenset({"main", "master"})
+
+
+def get_protected_branch_names(
+    *,
+    remote_names: list[str],
+) -> set[str]:
+    """Return the branches that commands deleting merged or remote branches must keep: main, master, and the default branch of each given remote."""
+    protected_branch_names = set(ALWAYS_PROTECTED_BRANCH_NAMES)
+    for remote_name in remote_names:
+        default_branch_name = find_default_branch_name(remote_name=remote_name)
+        if default_branch_name is None:
+            manage_log.log_outcome(
+                f"the default branch of '{remote_name}' is unknown, so only main and master are protected for it; "
+                f"set it with 'git remote set-head {remote_name} --auto'",
+                status=manage_log.OutcomeStatus.WARNING,
+            )
+        else:
+            protected_branch_names.add(default_branch_name)
+    return protected_branch_names
 
 
 @dataclass(frozen=True)
