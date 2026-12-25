@@ -161,47 +161,22 @@ def cmd_prune_merged_locals(
     """
     repo_state.require_repo()
     current_branch_name = repo_state.get_attached_branch_name()
-    _delete_merged_locals(
+    manage_log.log_task("choosing the base branch")
+    base_branch = repo_state.choose_base_branch(
         base_name=base_name,
+        remote_name=repo_state.choose_remote_name(base_name=base_name),
+    )
+    _delete_merged_locals(
+        base_name=base_branch.ref_name,
         current_branch_name=current_branch_name,
     )
 
 
-def _choose_base_name(
-    *,
-    base_name: str | None,
-) -> str:
-    manage_log.log_task("choosing the base branch")
-    if base_name:
-        manage_log.log_outcome(
-            f"using the given base '{base_name}'",
-            status=manage_log.OutcomeStatus.SUCCESS,
-        )
-    else:
-        ## ask the remote what its default branch is; fall back to main if it has not advertised one.
-        default_remote_name = repo_state.get_default_remote_name()
-        default_branch_name = repo_state.get_default_branch_name(remote_name=default_remote_name)
-        if default_branch_name is None:
-            base_name = f"{default_remote_name}/main"
-            manage_log.log_outcome(
-                f"no base given and no remote default branch, so falling back to '{base_name}'",
-                status=manage_log.OutcomeStatus.WARNING,
-            )
-        else:
-            base_name = f"{default_remote_name}/{default_branch_name}"
-            manage_log.log_outcome(
-                f"no base given, so using the remote default '{base_name}'",
-                status=manage_log.OutcomeStatus.SUCCESS,
-            )
-    return repo_state.resolve_remote_branch(base_name).ref_name
-
-
 def _delete_merged_locals(
     *,
-    base_name: str | None,
+    base_name: str,
     current_branch_name: str,
 ) -> None:
-    base_name = _choose_base_name(base_name=base_name)
     manage_log.log_task(
         f"finding local branches merged into '{base_name}' (excluding current, protected, and worktrees)",
     )
@@ -281,11 +256,17 @@ def cmd_cleanup_local_branches(
     repo_state.require_repo()
     current_branch_name = repo_state.get_attached_branch_name()
     _fetch_prune()
+    ## choose the base before the first delete, so an unknown base stops the command with nothing changed.
+    manage_log.log_task("choosing the base branch")
+    base_branch = repo_state.choose_base_branch(
+        base_name=base_name,
+        remote_name=repo_state.choose_remote_name(base_name=base_name),
+    )
     ## two-pass cleanup: first remove branches whose remote was deleted ([gone]),
     ## then remove branches whose commits are already in the base branch.
     _delete_gone_locals()
     _delete_merged_locals(
-        base_name=base_name,
+        base_name=base_branch.ref_name,
         current_branch_name=current_branch_name,
     )
     manage_log.log_outcome(
@@ -400,10 +381,14 @@ def cmd_prune_merged_remotes(
     remote_name = repo_state.choose_remote_name(base_name=base_name)
     manage_log.log_task(f"fetching latest refs from '{remote_name}'")
     fetch_refs.fetch_remote(remote_name=remote_name)
-    base_name = _choose_base_name(base_name=base_name)
-    base_branch_name = repo_state.resolve_remote_branch(base_name).branch_name
+    manage_log.log_task("choosing the base branch")
+    base_branch = repo_state.choose_base_branch(
+        base_name=base_name,
+        remote_name=remote_name,
+    )
+    base_name = base_branch.ref_name
     manage_log.log_task(f"checking which branches on '{remote_name}' are merged into '{base_name}'")
-    excluded_branch_names = repo_state.get_protected_branch_names(remote_names=[remote_name]) | {base_branch_name}
+    excluded_branch_names = repo_state.get_protected_branch_names(remote_names=[remote_name]) | {base_branch.branch_name}
     candidate_branch_names = [
         _branch_name
         for _branch_name in _list_remote_branch_names(remote_name=remote_name)
@@ -515,12 +500,10 @@ def cmd_create_branch_from_default(
     manage_log.log_task("fetching remote refs")
     fetch_refs.fetch_remote(remote_name=default_remote_name)
     manage_log.log_task("discovering remote default branch (<remote>/HEAD)")
-    default_branch_name = repo_state.get_default_branch_name(remote_name=default_remote_name)
-    if default_branch_name is None:
-        manage_log.exit_with_error(
-            f"no remote default branch set (refs/remotes/{default_remote_name}/HEAD unknown); "
-            f"be explicit: git_helpers create-branch-from-remote {new_branch_name} {default_remote_name}/<base>",
-        )
+    default_branch = repo_state.choose_base_branch(
+        base_name=None,
+        remote_name=default_remote_name,
+    )
     manage_log.log_task("creating local branch from remote default (no tracking)")
     ## `--no-track` means the new branch does NOT track the base it was created
     ## from; we want it to track its own remote counterpart once pushed, not origin/main.
@@ -530,7 +513,7 @@ def cmd_create_branch_from_default(
         "-c",
         new_branch_name,
         "--no-track",
-        f"{default_remote_name}/{default_branch_name}",
+        default_branch.ref_name,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_create_branch)
     manage_log.log_task("publishing branch and setting upstream (-u)")
@@ -545,7 +528,7 @@ def cmd_create_branch_from_default(
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_publish_branch)
     manage_log.log_outcome(
-        f"created '{new_branch_name}' from '{default_remote_name}/{default_branch_name}' and set upstream to '{default_remote_name}/{new_branch_name}'",
+        f"created '{new_branch_name}' from '{default_branch.ref_name}' and set upstream to '{default_remote_name}/{new_branch_name}'",
         status=manage_log.OutcomeStatus.SUCCESS,
     )
 

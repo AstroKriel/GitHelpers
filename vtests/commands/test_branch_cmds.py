@@ -6,6 +6,7 @@
 
 ## stdlib
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 ## third-party
@@ -331,6 +332,31 @@ def test_cleanup_local_branches_runs_both_passes(
     assert "gone" not in branches
     assert "merged" not in branches
     assert "main" in branches
+
+
+@pytest.mark.parametrize(
+    "cleanup_fn",
+    [
+        git_branches.cmd_prune_merged_locals,
+        git_branches.cmd_cleanup_local_branches,
+        git_branches.cmd_prune_merged_remotes,
+    ],
+)
+def test_cleanup_stops_before_deleting_when_default_branch_is_unknown(
+    make_repo_with_remote: tuple[Path, Path],
+    cleanup_fn: Callable[[], None],
+) -> None:
+    repo_dir, remote_dir = make_repo_with_remote
+    ## git fetch sets a missing default branch on its own, so turn that off to keep it unknown
+    vtest_helpers.git(["config", "remote.origin.followRemoteHEAD", "never"], cwd=repo_dir)
+    vtest_helpers.git(["branch", "merged"], cwd=repo_dir)
+    vtest_helpers.git(["branch", "gone"], cwd=repo_dir)
+    vtest_helpers.git(["push", "-u", "origin", "gone", "merged"], cwd=repo_dir)
+    vtest_helpers.git(["push", "origin", "--delete", "gone"], cwd=repo_dir)
+    with pytest.raises(SystemExit):
+        cleanup_fn()
+    assert sorted(vtest_helpers.local_branches(repo_dir)) == ["gone", "main", "merged"]
+    assert sorted(_remote_branches(remote_dir)) == ["main", "merged"]
 
 
 ##
