@@ -312,6 +312,37 @@ def choose_remote_name(
         return remote_name
 
 
+def choose_base_branch(
+    *,
+    base_name: str | None,
+    remote_name: str,
+) -> RemoteBranch:
+    """Return the given base, or the default branch of `remote_name` if `base_name` is None; exit with an error if that default is unknown, since a guess could compare or prune against the wrong branch."""
+    if base_name is not None:
+        base_branch = resolve_remote_branch(base_name)
+        manage_log.log_outcome(
+            f"using the given base '{base_branch.ref_name}'",
+            status=manage_log.OutcomeStatus.SUCCESS,
+        )
+        return base_branch
+    else:
+        default_branch_name = find_default_branch_name(remote_name=remote_name)
+        if default_branch_name is None:
+            manage_log.exit_with_error(
+                f"the default branch of '{remote_name}' is unknown; set it with "
+                f"'git remote set-head {remote_name} --auto', or give a branch where the command takes one, e.g. {remote_name}/main",
+            )
+        base_branch = RemoteBranch(
+            remote_name=remote_name,
+            branch_name=default_branch_name,
+        )
+        manage_log.log_outcome(
+            f"no base given, so using the remote default '{base_branch.ref_name}'",
+            status=manage_log.OutcomeStatus.SUCCESS,
+        )
+        return base_branch
+
+
 @dataclass(frozen=True)
 class Upstream:
     """The branch a local branch pulls from and pushes to; `remote_name` is '.' when it is another local branch."""

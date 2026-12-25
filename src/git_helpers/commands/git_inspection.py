@@ -31,28 +31,21 @@ def _diff_color_args(
     return args
 
 
-def _choose_remote_base(
+def _fetch_and_choose_base(
     *,
     base: str | None,
     no_fetch: bool,
 ) -> repo_state.RemoteBranch:
-    """Return the branch to compare against, the default remote's default branch if `base` is None; fetch its remote unless `no_fetch`."""
+    """Return the branch to compare against, after fetching its remote unless `no_fetch`."""
     remote_name = repo_state.choose_remote_name(base_name=base)
     if not no_fetch:
         manage_log.log_task(f"fetching from {remote_name}")
         fetch_refs.fetch_remote(remote_name=remote_name)
-    if base is not None:
-        return repo_state.resolve_remote_branch(base)
-    else:
-        default_branch_name = repo_state.get_default_branch_name(remote_name=remote_name)
-        if default_branch_name is None:
-            manage_log.exit_with_error(
-                "could not infer default branch; pass base explicitly, e.g. origin/main",
-            )
-        return repo_state.RemoteBranch(
-            remote_name=remote_name,
-            branch_name=default_branch_name,
-        )
+    manage_log.log_task("choosing the base branch")
+    return repo_state.choose_base_branch(
+        base_name=base,
+        remote_name=remote_name,
+    )
 
 
 ##
@@ -241,7 +234,7 @@ def show_commits_on_branch(
 ) -> None:
     """Show commits on the current branch that are not on the base branch; fetches first by default."""
     repo_state.require_repo()
-    remote_base_branch = _choose_remote_base(
+    remote_base_branch = _fetch_and_choose_base(
         base=base,
         no_fetch=no_fetch,
     )
@@ -335,7 +328,7 @@ def show_diff_committed(
 ) -> None:
     """Show all committed changes on the current branch vs a base branch; fetches first by default."""
     repo_state.require_repo()
-    remote_base_branch = _choose_remote_base(
+    remote_base_branch = _fetch_and_choose_base(
         base=base,
         no_fetch=no_fetch,
     )
