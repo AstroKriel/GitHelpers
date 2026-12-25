@@ -139,7 +139,7 @@ def test_collect_repo_state_reports_without_exiting_when_detached(
     assert repo_state_snapshot.current_branch_name is None
     assert repo_state_snapshot.upstream is None
     assert repo_state_snapshot.default_remote_name == "origin"
-    assert repo_state_snapshot.worktree_is_clean
+    assert repo_state_snapshot.worktree_changes.is_clean
     assert repo_state_snapshot.in_progress_operation is None
 
 
@@ -157,6 +157,75 @@ def test_collect_repo_state_finds_a_stopped_merge(
     with pytest.raises(subprocess.CalledProcessError):
         vtest_helpers.git(["merge", "side"], cwd=make_repo_)
     assert repo_state.collect_repo_state().in_progress_operation == "merge"
+
+
+##
+## === find_worktree_changes
+##
+
+
+def test_find_worktree_changes_is_clean_without_changes(
+    make_repo_: Path,
+) -> None:
+    worktree_changes = repo_state.find_worktree_changes()
+    assert worktree_changes.is_clean
+    assert worktree_changes.summary == "clean"
+
+
+def test_find_worktree_changes_separates_the_kinds(
+    make_repo_: Path,
+) -> None:
+    for filename in ["edited.txt", "old name.txt", "part staged.txt"]:
+        (make_repo_ / filename).write_text(f"content of {filename}\n")
+    vtest_helpers.git(["add", "."], cwd=make_repo_)
+    vtest_helpers.git(["commit", "-m", "files"], cwd=make_repo_)
+    (make_repo_ / "edited.txt").write_text("edited\n")
+    vtest_helpers.git(["mv", "old name.txt", "new name.txt"], cwd=make_repo_)
+    (make_repo_ / "part staged.txt").write_text("staged\n")
+    vtest_helpers.git(["add", "part staged.txt"], cwd=make_repo_)
+    (make_repo_ / "part staged.txt").write_text("edited after staging\n")
+    (make_repo_ / "new file.txt").write_text("new\n")
+    worktree_changes = repo_state.find_worktree_changes()
+    assert not worktree_changes.is_clean
+    assert worktree_changes.staged_paths == ["new name.txt", "part staged.txt"]
+    assert worktree_changes.unstaged_paths == ["edited.txt", "part staged.txt"]
+    assert worktree_changes.untracked_paths == ["new file.txt"]
+    assert worktree_changes.summary == "2 staged, 2 unstaged, 1 untracked"
+
+
+def test_find_worktree_changes_ignores_status_settings(
+    make_repo_: Path,
+) -> None:
+    (make_repo_ / "stashed.txt").write_text("stashed")
+    vtest_helpers.git(["stash", "push", "--include-untracked"], cwd=make_repo_)
+    vtest_helpers.git(["config", "status.showStash", "true"], cwd=make_repo_)
+    vtest_helpers.git(["config", "status.showUntrackedFiles", "no"], cwd=make_repo_)
+    (make_repo_ / "new.txt").write_text("new")
+    assert repo_state.find_worktree_changes().untracked_paths == ["new.txt"]
+
+
+def test_find_worktree_changes_counts_a_merge_conflict_as_unstaged(
+    make_repo_: Path,
+) -> None:
+    vtest_helpers.git(["checkout", "-b", "side"], cwd=make_repo_)
+    vtest_helpers.make_commit(make_repo_, msg="side", filename="clash.txt")
+    vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
+    (make_repo_ / "clash.txt").write_text("main\n")
+    vtest_helpers.git(["add", "clash.txt"], cwd=make_repo_)
+    vtest_helpers.git(["commit", "-m", "main"], cwd=make_repo_)
+    with pytest.raises(subprocess.CalledProcessError):
+        vtest_helpers.git(["merge", "side"], cwd=make_repo_)
+    assert repo_state.find_worktree_changes().unstaged_paths == ["clash.txt"]
+
+
+def test_find_worktree_changes_counts_untracked_files_in_a_submodule_as_untracked(
+    make_repo_with_submodule: tuple[Path, Path],
+) -> None:
+    _, sub_dir = make_repo_with_submodule
+    (sub_dir / "new.txt").write_text("new")
+    worktree_changes = repo_state.find_worktree_changes()
+    assert worktree_changes.untracked_paths == ["sub"]
+    assert worktree_changes.unstaged_paths == []
 
 
 ##

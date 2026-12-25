@@ -485,50 +485,129 @@ def find_in_progress_operation() -> str | None:
     return None
 
 
-def check_index_is_clean() -> bool:
-    """Return `True` iff nothing is staged for the next commit."""
-    require_repo()
-    ## `git diff --cached --quiet` exits non-zero if there are staged-but-uncommitted changes.
-    cmd_check_staged = [
+@dataclass(frozen=True)
+class WorktreeChanges:
+    """
+    The paths in a worktree with uncommitted work, by kind; a path that is part staged is in two lists.
+
+    Fields
+    ---
+    - `unstaged_paths`:
+        Tracked files with changes outside the index, including files with merge conflicts.
+
+    - `untracked_paths`:
+        Files git does not track and does not ignore; a folder with only such files is one path.
+    """
+    staged_paths: list[str]
+    unstaged_paths: list[str]
+    untracked_paths: list[str]
+
+    @property
+    def is_clean(
+        self,
+    ) -> bool:
+        """`True` iff there are no staged, unstaged, or untracked changes."""
+        return not (self.staged_paths or self.unstaged_paths or self.untracked_paths)
+
+    @property
+    def paths_by_kind(
+        self,
+    ) -> dict[str, list[str]]:
+        """The paths of each kind of change that was found, e.g. {"untracked": ["notes.txt"]}."""
+        all_paths_by_kind = {
+            "staged": self.staged_paths,
+            "unstaged": self.unstaged_paths,
+            "untracked": self.untracked_paths,
+        }
+        return {_kind: _paths for _kind, _paths in all_paths_by_kind.items() if _paths}
+
+    @property
+    def summary(
+        self,
+    ) -> str:
+        """The number of paths of each kind, e.g. '1 staged, 2 untracked', or 'clean'."""
+        if self.is_clean:
+            return "clean"
+        else:
+            return ", ".join(f"{len(_paths)} {_kind}" for _kind, _paths in self.paths_by_kind.items())
+
+
+def find_worktree_changes(
+    *,
+    working_directory: Path | None = None,
+    raise_error: bool = True,
+) -> WorktreeChanges:
+    """Return the uncommitted work in a worktree, the current one if `working_directory` is None; with `raise_error=False`, a failed query reads as no changes."""
+    ## version 2 of the format marks an unchanged side with `.`, so no line starts with a space, which huginn
+    ## would strip. `--untracked-files` overrides a setting that would hide them.
+    cmd_list_changes = [
         "git",
-        "diff",
-        "--cached",
-        "--quiet",
+        "status",
+        "--porcelain=v2",
+        "--untracked-files=normal",
     ]
-    staged_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_staged)
-    return staged_check_exit_code == 0
+    status_output = manage_shell.query_cmd_and_capture_output(
+        cmd_parts=cmd_list_changes,
+        working_directory=working_directory,
+        raise_error=raise_error,
+    )
+    ## how many space-separated fields come before the path, for each type of line
+    num_fields_before_path = {
+        "1": 8,  # changed
+        "2": 9,  # renamed or copied
+        "u": 10,  # merge conflict
+        "?": 1,  # untracked
+    }
+    staged_paths: list[str] = []
+    unstaged_paths: list[str] = []
+    untracked_paths: list[str] = []
+    for line in status_output.splitlines():
+        line_type = line[0]
+        if line_type == "#":
+            ## a header, e.g. the stash count when `status.showStash` is set
+            continue
+        fields = line.split(" ", num_fields_before_path[line_type])
+        ## a renamed path is followed by a tab and the path it had before
+        path = fields[-1].split("\t")[0]
+        if line_type == "?":
+            untracked_paths.append(path)
+        elif line_type == "u":
+            unstaged_paths.append(path)
+        else:
+            index_status, worktree_status = fields[1]
+            submodule_status = fields[2]
+            if index_status != ".":
+                staged_paths.append(path)
+            if submodule_status == "S..U":
+                ## the only change is untracked files inside a submodule
+                untracked_paths.append(path)
+            elif worktree_status != ".":
+                unstaged_paths.append(path)
+    return WorktreeChanges(
+        staged_paths=staged_paths,
+        unstaged_paths=unstaged_paths,
+        untracked_paths=untracked_paths,
+    )
 
 
-def check_worktree_is_clean() -> bool:
-    """Return True if the worktree has no staged or unstaged changes to tracked files."""
-    require_repo()
-    ## `git diff --quiet` exits non-zero if there are unstaged changes; both it and the index check must pass.
-    cmd_check_unstaged = [
-        "git",
-        "diff",
-        "--quiet",
-    ]
-    unstaged_check_exit_code = manage_shell.query_cmd_and_discard_output(cmd_parts=cmd_check_unstaged)
-    unstaged_changes_exist = unstaged_check_exit_code != 0
-    index_is_clean = check_index_is_clean()
-    return (not unstaged_changes_exist) and index_is_clean
-
-
-def ensure_clean_worktree(
+def ensure_no_tracked_changes(
     *,
     allow_dirty: bool,
 ) -> None:
-    """Exit with an error if the worktree has uncommitted or unstaged changes, unless `allow_dirty`."""
+    """Exit with an error if tracked files have staged or unstaged changes, unless `allow_dirty`; untracked files may stay, since git never merges over them."""
     if allow_dirty:
         manage_log.log_outcome(
-            "clean worktree check skipped (--allow-dirty)",
+            "check for uncommitted changes skipped (--allow-dirty)",
             status=manage_log.OutcomeStatus.SKIPPED,
         )
         return
-    if not check_worktree_is_clean():
-        manage_log.exit_with_error("working tree not clean (stash/commit first). Try: git status --short")
+    worktree_changes = find_worktree_changes()
+    if worktree_changes.staged_paths or worktree_changes.unstaged_paths:
+        manage_log.exit_with_error(
+            f"tracked files have uncommitted changes ({worktree_changes.summary}); stash or commit them first",
+        )
     manage_log.log_outcome(
-        "worktree is clean",
+        f"no uncommitted changes to tracked files (worktree: {worktree_changes.summary})",
         status=manage_log.OutcomeStatus.SUCCESS,
     )
 
@@ -667,7 +746,7 @@ class RepoStateSnapshot:
     current_branch_name: str | None
     head_commit_hash: str | None
     upstream: Upstream | None
-    worktree_is_clean: bool
+    worktree_changes: WorktreeChanges
     in_progress_operation: str | None
     worktree_paths: list[str]
 
@@ -694,7 +773,7 @@ def collect_repo_state() -> RepoStateSnapshot:
         current_branch_name=current_branch_name,
         head_commit_hash=find_head_commit_hash(),
         upstream=upstream,
-        worktree_is_clean=check_worktree_is_clean(),
+        worktree_changes=find_worktree_changes(),
         in_progress_operation=find_in_progress_operation(),
         worktree_paths=[_worktree["path"] for _worktree in list_worktrees()],
     )

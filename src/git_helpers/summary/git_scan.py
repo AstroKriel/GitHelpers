@@ -14,6 +14,9 @@ from pathlib import Path
 ## personal
 from huginn import manage_log, manage_shell
 
+## local
+from git_helpers import repo_state
+
 ##
 ## === DATA
 ##
@@ -31,7 +34,7 @@ class _BranchStatus:
 @dataclass(frozen=True)
 class _RepoStatus:
     path: Path
-    dirty_files: int
+    worktree_changes: repo_state.WorktreeChanges
     diverged: list[_BranchStatus] = field(default_factory=list)
     last_commit_rel: str = "(no commits)"
     last_commit_age_days: float = float("inf")
@@ -164,17 +167,10 @@ def _get_repo_status(
             working_directory=repo_path,
             raise_error=False,
         )
-    cmd_list_changes = [
-        "git",
-        "status",
-        "--porcelain",
-    ]
-    status_output = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_list_changes,
+    worktree_changes = repo_state.find_worktree_changes(
         working_directory=repo_path,
         raise_error=False,
     )
-    dirty_files = len(status_output.splitlines())
     ## `%00` separates the fields, since the tracking value itself contains spaces (e.g. '[ahead 1, behind 2]').
     cmd_list_branch_tracking = [
         "git",
@@ -245,7 +241,7 @@ def _get_repo_status(
         commits_in_window = len(window_commits_output.splitlines())
     return _RepoStatus(
         path=repo_path,
-        dirty_files=dirty_files,
+        worktree_changes=worktree_changes,
         diverged=diverged,
         last_commit_rel=last_commit_rel,
         last_commit_age_days=last_commit_age_days,
@@ -265,8 +261,8 @@ def _report_repo_status(
     items: dict[str, str] = {"last commit": repo_status.last_commit_rel}
     if repo_status.commits_in_window:
         items["commits"] = str(repo_status.commits_in_window)
-    if repo_status.dirty_files:
-        items["dirty"] = f"{repo_status.dirty_files} file(s)"
+    if not repo_status.worktree_changes.is_clean:
+        items["dirty"] = repo_status.worktree_changes.summary
     unpushed_branches: list[str] = []
     unpulled_branches: list[str] = []
     gone_upstream_branches: list[str] = []
@@ -283,7 +279,7 @@ def _report_repo_status(
         items["unpulled"] = ", ".join(unpulled_branches)
     if gone_upstream_branches:
         items["gone upstream"] = ", ".join(gone_upstream_branches)
-    if repo_status.dirty_files or repo_status.diverged:
+    if (not repo_status.worktree_changes.is_clean) or repo_status.diverged:
         manage_log.log_outcome(
             "needs attention",
             status=manage_log.OutcomeStatus.WARNING,
@@ -335,7 +331,7 @@ def _pull_current_branch(
             continue
         if (branch_status.commits_behind == 0) or (branch_status.commits_ahead > 0):
             return False
-        if repo_status.dirty_files > 0:
+        if not repo_status.worktree_changes.is_clean:
             manage_log.log_outcome(
                 "did not pull: dirty worktree",
                 status=manage_log.OutcomeStatus.SKIPPED,
@@ -444,7 +440,7 @@ def scan_repos(
             is_fetching=is_fetching,
             since=since,
         )
-        if repo_status.dirty_files:
+        if not repo_status.worktree_changes.is_clean:
             dirty_count += 1
         if any(_branch_status.commits_ahead for _branch_status in repo_status.diverged):
             unpushed_count += 1
@@ -454,7 +450,7 @@ def scan_repos(
             gone_upstream_count += 1
         ## with --since, show the recently active repos; otherwise show the ones that need attention.
         if since is None:
-            repo_is_shown = bool(repo_status.dirty_files or repo_status.diverged)
+            repo_is_shown = (not repo_status.worktree_changes.is_clean) or (len(repo_status.diverged) > 0)
         else:
             repo_is_shown = repo_status.last_commit_age_days <= since
         if not repo_is_shown:

@@ -42,25 +42,10 @@ def _derive_layout_worktree_path(
     return main_worktree_path.parent / f"{main_worktree_path.name}-worktrees" / branch_slug
 
 
-def _list_worktree_changes(
-    *,
-    worktree_path: str,
-) -> list[str]:
-    """Return one `git status --porcelain` line per uncommitted or untracked change in a worktree."""
-    ## removal needs --force when a worktree holds submodules, and --force also discards
-    ## uncommitted and untracked work; check for that work first.
-    cmd_list_changes = [
-        "git",
-        "-C",
-        worktree_path,
-        "status",
-        "--porcelain",
-    ]
-    output = manage_shell.query_cmd_and_capture_output(
-        cmd_parts=cmd_list_changes,
-        raise_error=True,
-    )
-    return output.splitlines()
+def _join_paths_by_kind(
+    worktree_changes: repo_state.WorktreeChanges,
+) -> dict[str, str]:
+    return {_kind: "; ".join(_paths) for _kind, _paths in worktree_changes.paths_by_kind.items()}
 
 
 def _relink_submodule_checkouts(
@@ -244,11 +229,13 @@ def cmd_remove_worktree(
         manage_log.exit_with_error(f"no worktree found for branch '{branch_name}'")
     worktree_path = matched_worktree["path"]
     manage_log.log_task("checking the worktree has no uncommitted or untracked work")
-    worktree_changes = _list_worktree_changes(worktree_path=worktree_path)
-    if worktree_changes:
+    ## removal needs --force when a worktree holds submodules, and --force also discards
+    ## uncommitted and untracked work; check for that work first.
+    worktree_changes = repo_state.find_worktree_changes(working_directory=pathlib.Path(worktree_path))
+    if not worktree_changes.is_clean:
         manage_log.log_note(
             "uncommitted or untracked work",
-            items={"changes": "; ".join(worktree_changes)},
+            items=_join_paths_by_kind(worktree_changes),
         )
         manage_log.exit_with_error(f"worktree for '{branch_name}' has work that removal would discard; commit or stash it first")
     manage_log.log_outcome(
@@ -395,13 +382,13 @@ def cmd_prune_worktrees() -> None:
         worktree_path = worktree["path"]
         branch_name = worktree["branch"]
         manage_log.log_task(f"checking '{worktree_path}' has no uncommitted or untracked work")
-        worktree_changes = _list_worktree_changes(worktree_path=worktree_path)
-        if worktree_changes:
+        worktree_changes = repo_state.find_worktree_changes(working_directory=pathlib.Path(worktree_path))
+        if not worktree_changes.is_clean:
             kept_worktree_paths.append(worktree_path)
             manage_log.log_outcome(
                 f"kept '{worktree_path}': removal would discard its uncommitted or untracked work",
                 status=manage_log.OutcomeStatus.WARNING,
-                items={"changes": "; ".join(worktree_changes)},
+                items=_join_paths_by_kind(worktree_changes),
             )
         else:
             manage_log.log_task(f"removing worktree '{worktree_path}'")

@@ -169,7 +169,9 @@ git_helpers --dry-run <cmd>       # show each change without running it
 git_helpers --hide-actions <cmd>  # leave actions off the terminal; the log still records them
 ```
 
-`--dry-run` is useful for previewing what a command will do before committing to it. `sync-branch` also takes `--allow-dirty`, after the command, to skip its clean worktree check.
+`--dry-run` is useful for previewing what a command will do before committing to it. `sync-branch` also takes `--allow-dirty`, after the command, to skip its check for uncommitted changes to tracked files; untracked files never stop it.
+
+"Clean" always means no staged, unstaged, or untracked changes. A worktree that is not clean is reported by kind, e.g. `1 staged, 2 untracked`.
 
 ---
 
