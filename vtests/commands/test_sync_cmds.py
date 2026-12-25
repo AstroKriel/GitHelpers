@@ -124,6 +124,22 @@ def test_rename_last_commit_preserves_hash_prefix(
     assert commit_hash_before != commit_hash_after
 
 
+def test_rename_last_commit_leaves_staged_changes_staged(
+    make_repo_: Path,
+) -> None:
+    (make_repo_ / "staged.txt").write_text("content")
+    vtest_helpers.git(["add", "staged.txt"], cwd=make_repo_)
+    git_sync.cmd_rename_last_commit(msg=["new", "message"])
+    files_in_last_commit = vtest_helpers.git(
+        ["show", "--name-only", "--format=", "HEAD"],
+        cwd=make_repo_,
+    ).stdout
+    staged_files = vtest_helpers.git(["diff", "--cached", "--name-only"], cwd=make_repo_).stdout
+    assert vtest_helpers.current_commit_msg(make_repo_) == "new message"
+    assert "staged.txt" not in files_in_last_commit
+    assert staged_files.split() == ["staged.txt"]
+
+
 ##
 ## === amend-last
 ##

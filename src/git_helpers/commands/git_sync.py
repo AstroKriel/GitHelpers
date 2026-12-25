@@ -11,6 +11,39 @@ from huginn import manage_log, manage_shell
 from git_helpers import repo_state
 
 ##
+## === HELPERS
+##
+
+
+def _amend_last_commit(
+    *,
+    new_msg: str | None,
+    include_staged_changes: bool,
+) -> None:
+    """Replace the last commit; `new_msg=None` keeps its message, and staged changes left out stay staged."""
+    ## a brand-new repo has no HEAD, so there is no commit to amend.
+    head_commit_hash = repo_state.find_head_commit_hash()
+    if head_commit_hash is None:
+        manage_log.exit_with_error("no commits yet (nothing to amend)")
+    manage_log.log_note("this rewrites commit history; avoid if already pushed")
+    ## `--amend` replaces the most recent commit with a new one on the same parent. The commit hash changes, so a
+    ## force-push would be needed if this commit is already on a shared remote.
+    cmd_amend = [
+        "git",
+        "commit",
+        "--amend",
+    ]
+    if not include_staged_changes:
+        ## `--only` with no paths commits nothing from the index, so only the message changes.
+        cmd_amend.append("--only")
+    if new_msg is None:
+        cmd_amend.append("--no-edit")
+    else:
+        cmd_amend += ["-m", new_msg]
+    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_amend)
+
+
+##
 ## === MUTATING COMMANDS
 ##
 
@@ -19,27 +52,15 @@ def cmd_rename_last_commit(
     *,
     msg: list[str],
 ) -> None:
-    """Replace the message of the most recent commit; rewrites history, avoid if already pushed."""
+    """Replace the message of the most recent commit and leave staged changes staged; rewrites history, avoid if already pushed."""
     repo_state.require_repo()
-    ## a brand-new repo has no HEAD, so there is no commit to amend.
-    head_commit_hash = repo_state.find_head_commit_hash()
-    if head_commit_hash is None:
-        manage_log.exit_with_error("no commits yet (nothing to amend)")
     ## argparse splits the message into words via nargs="+"; rejoin into a single string.
     new_msg = " ".join(msg)
     manage_log.log_task("renaming last commit")
-    manage_log.log_note("this rewrites commit history; avoid if already pushed")
-    ## `--amend` replaces the most recent commit with a new one that has the
-    ## same tree/parent but a different message. The commit hash changes, so force-push
-    ## would be needed if this commit is already on a shared remote.
-    cmd_amend_msg = [
-        "git",
-        "commit",
-        "--amend",
-        "-m",
-        new_msg,
-    ]
-    manage_shell.run_cmd_and_show_output(cmd_parts=cmd_amend_msg)
+    _amend_last_commit(
+        new_msg=new_msg,
+        include_staged_changes=False,
+    )
     manage_log.log_outcome(
         "amended last commit message",
         status=manage_log.OutcomeStatus.SUCCESS,
@@ -274,37 +295,24 @@ def cmd_amend_last_commit(
 ) -> None:
     """Amend the last commit with currently staged changes; optionally update the message too."""
     repo_state.require_repo()
-    head_commit_hash = repo_state.find_head_commit_hash()
-    if head_commit_hash is None:
-        manage_log.exit_with_error("no commits yet (nothing to amend)")
     manage_log.log_task("amending last commit with staged changes")
-    manage_log.log_note("this rewrites commit history; avoid if already pushed")
     if msg:
         ## argparse nargs="*" returns a list; rejoin into a single string.
         new_msg = " ".join(msg)
-        ## amend tree and message together.
-        cmd_amend_with_msg = [
-            "git",
-            "commit",
-            "--amend",
-            "-m",
-            new_msg,
-        ]
-        manage_shell.run_cmd_and_show_output(cmd_parts=cmd_amend_with_msg)
+        _amend_last_commit(
+            new_msg=new_msg,
+            include_staged_changes=True,
+        )
         manage_log.log_outcome(
             "amended last commit with staged changes and new message",
             status=manage_log.OutcomeStatus.SUCCESS,
             items={"new message": new_msg},
         )
     else:
-        ## `--no-edit` keeps the existing commit message unchanged.
-        cmd_amend_no_edit = [
-            "git",
-            "commit",
-            "--amend",
-            "--no-edit",
-        ]
-        manage_shell.run_cmd_and_show_output(cmd_parts=cmd_amend_no_edit)
+        _amend_last_commit(
+            new_msg=None,
+            include_staged_changes=True,
+        )
         manage_log.log_outcome(
             "amended last commit with staged changes (message unchanged)",
             status=manage_log.OutcomeStatus.SUCCESS,
