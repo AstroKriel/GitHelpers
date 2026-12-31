@@ -535,12 +535,12 @@ def cmd_create_branch_from_default(
 
 def cmd_create_branch_from_remote(
     *,
-    new_branch_name: str,
-    start_ref: str,
+    branch: str,
+    base: str,
 ) -> None:
     """Create a new branch from an explicit remote ref and publish it with upstream set."""
     repo_state.require_repo()
-    start_remote_branch = repo_state.resolve_remote_branch(start_ref)
+    start_remote_branch = repo_state.resolve_remote_branch(base)
     ## the new branch is published to the default remote, whichever remote it starts from.
     manage_log.log_task("choosing the remote to publish to")
     default_remote_name = repo_state.get_default_remote_name()
@@ -553,9 +553,9 @@ def cmd_create_branch_from_remote(
         "git",
         "switch",
         "-c",
-        new_branch_name,
+        branch,
         "--no-track",
-        start_ref,
+        base,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_create_branch)
     manage_log.log_task("publishing branch and setting upstream (-u)")
@@ -569,7 +569,7 @@ def cmd_create_branch_from_remote(
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_publish_branch)
     manage_log.log_outcome(
-        f"created '{new_branch_name}' from '{start_ref}' and set upstream to '{default_remote_name}/{new_branch_name}'",
+        f"created '{branch}' from '{base}' and set upstream to '{default_remote_name}/{branch}'",
         status=manage_log.OutcomeStatus.SUCCESS,
     )
 
@@ -724,7 +724,7 @@ def _read_single_commit_message(
 
 def cmd_squash_merge(
     *,
-    branch_name: str,
+    branch: str,
     message: str | None = None,
 ) -> None:
     """
@@ -737,22 +737,22 @@ def cmd_squash_merge(
     repo_state.require_repo()
     target_branch_name = repo_state.get_attached_branch_name()
     _ensure_branch_is_ready_to_squash(
-        branch_name=branch_name,
+        branch_name=branch,
         target_branch_name=target_branch_name,
     )
     _ensure_target_branch_is_current(target_branch_name=target_branch_name)
     squash_message = _choose_squash_message(
-        branch_name=branch_name,
+        branch_name=branch,
         target_branch_name=target_branch_name,
         message=message,
     )
-    manage_log.log_task(f"staging the whole change of '{branch_name}' (merge --squash)")
+    manage_log.log_task(f"staging the whole change of '{branch}' (merge --squash)")
     ## `--squash` stages the change without committing or recording a merge, so the commit below has one parent.
     cmd_merge_squash = [
         "git",
         "merge",
         "--squash",
-        branch_name,
+        branch,
     ]
     squash_is_staged = manage_shell.run_cmd_and_show_output(
         cmd_parts=cmd_merge_squash,
@@ -771,13 +771,13 @@ def cmd_squash_merge(
         squash_message,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_commit_squash)
-    branch_has_worktree = branch_name in repo_state.branches_with_worktrees()
+    branch_has_worktree = branch in repo_state.branches_with_worktrees()
     if branch_has_worktree:
-        clean_up_hint = f"git_helpers remove-worktree {branch_name}"
+        clean_up_hint = f"git_helpers remove-worktree {branch}"
     else:
-        clean_up_hint = f"git branch -D -- {branch_name}"
+        clean_up_hint = f"git branch -D -- {branch}"
     manage_log.log_outcome(
-        f"squashed '{branch_name}' into '{target_branch_name}' as one commit",
+        f"squashed '{branch}' into '{target_branch_name}' as one commit",
         status=manage_log.OutcomeStatus.SUCCESS,
         items={
             "message": squash_message.splitlines()[0],

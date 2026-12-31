@@ -41,7 +41,7 @@ def test_create_worktree_creates_directory(
 ) -> None:
     vtest_helpers.git(["checkout", "-b", "feature"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     assert worktree_path_for(make_repo_, "feature").is_dir()
 
 
@@ -51,7 +51,7 @@ def test_create_worktree_in_submodule_puts_worktree_beside_submodule_checkout(
 ) -> None:
     parent_dir, submodule_checkout_path = make_repo_with_submodule
     monkeypatch.chdir(submodule_checkout_path)
-    git_worktrees.cmd_create_worktree(branch_name="add/feature", base="main")
+    git_worktrees.cmd_create_worktree(branch="add/feature", base="main")
     assert worktree_path_for(submodule_checkout_path, "add/feature").is_dir()
     assert not any((parent_dir / ".git" / "modules").glob("*-worktrees"))
 
@@ -65,7 +65,7 @@ def test_create_worktree_sets_upstream_when_remote_branch_exists(
     vtest_helpers.git(["push", "origin", "feature"], cwd=repo_dir)
     vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
     assert vtest_helpers.upstream_of(repo_dir, "feature") == ""
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     assert vtest_helpers.upstream_of(repo_dir, "feature") == "origin/feature"
 
 
@@ -75,7 +75,7 @@ def test_create_worktree_no_upstream_when_remote_branch_missing(
     repo_dir, _ = make_repo_with_remote
     vtest_helpers.git(["checkout", "-b", "feature"], cwd=repo_dir)
     vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     assert vtest_helpers.upstream_of(repo_dir, "feature") == ""
 
 
@@ -84,7 +84,7 @@ def test_create_worktree_no_upstream_when_no_remote(
 ) -> None:
     vtest_helpers.git(["checkout", "-b", "feature"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     assert vtest_helpers.upstream_of(make_repo_, "feature") == ""
 
 
@@ -92,7 +92,7 @@ def test_create_worktree_with_base_creates_new_branch(
     make_repo_: Path,
 ) -> None:
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="main",
     )
     assert worktree_path_for(make_repo_, "feature").is_dir()
@@ -103,7 +103,7 @@ def test_create_worktree_with_base_does_not_switch_current_checkout(
     make_repo_: Path,
 ) -> None:
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="main",
     )
     ## the base clone this command was run from must stay on its original branch
@@ -119,7 +119,7 @@ def test_create_worktree_with_base_does_not_track_remote_base_ref(
     ## which is wrong: the new branch should track its own remote counterpart
     ## once pushed, not the ref it was branched from
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="origin/main",
     )
     assert vtest_helpers.upstream_of(repo_dir, "feature") == ""
@@ -134,7 +134,7 @@ def test_create_worktree_with_base_then_push_sets_correct_upstream(
     ## inside its worktree must still land it on origin/<branch_name>, not the
     ## base it was forked from
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="origin/main",
     )
     worktree_path = worktree_path_for(repo_dir, "feature")
@@ -149,7 +149,7 @@ def test_create_worktree_with_base_fails_when_branch_already_exists(
     vtest_helpers.git(["branch", "feature"], cwd=make_repo_)
     with pytest.raises(subprocess.CalledProcessError):
         git_worktrees.cmd_create_worktree(
-            branch_name="feature",
+            branch="feature",
             base="main",
         )
 
@@ -165,7 +165,7 @@ def test_remove_worktree_removes_directory(
     repo_dir, _ = make_repo_with_remote
     vtest_helpers.git(["checkout", "-b", "feature"], cwd=repo_dir)
     vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     worktree_path = worktree_path_for(repo_dir, "feature")
     assert worktree_path.is_dir()
     git_worktrees.cmd_remove_worktree(branch_name="feature")
@@ -179,7 +179,7 @@ def test_remove_worktree_deletes_branch_when_merged(
     ## branch has no commits beyond main, so -d succeeds
     vtest_helpers.git(["checkout", "-b", "feature"], cwd=repo_dir)
     vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     git_worktrees.cmd_remove_worktree(branch_name="feature")
     assert "feature" not in vtest_helpers.local_branches(repo_dir)
 
@@ -194,7 +194,7 @@ def test_remove_worktree_force_deletes_when_remote_branch_gone(
     vtest_helpers.make_commit(repo_dir, msg="feature work")
     vtest_helpers.git(["push", "-u", "origin", "feature"], cwd=repo_dir)
     vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     ## delete the remote branch (as GitHub does after a squash merge)
     vtest_helpers.git(["push", "origin", "--delete", "feature"], cwd=repo_dir)
     git_worktrees.cmd_remove_worktree(branch_name="feature")
@@ -213,7 +213,7 @@ def test_remove_worktree_keeps_branch_when_remote_still_exists(
     vtest_helpers.git(["push", "-u", "origin", "feature"], cwd=repo_dir)
     vtest_helpers.make_commit(repo_dir, msg="unpushed work")
     vtest_helpers.git(["checkout", "main"], cwd=repo_dir)
-    git_worktrees.cmd_create_worktree(branch_name="feature")
+    git_worktrees.cmd_create_worktree(branch="feature")
     git_worktrees.cmd_remove_worktree(branch_name="feature")
     worktree_path = worktree_path_for(repo_dir, "feature")
     assert not worktree_path.exists()
@@ -226,7 +226,7 @@ def test_remove_worktree_keeps_unmerged_branch_that_was_never_pushed(
     repo_dir, _ = make_repo_with_remote
     ## no remote branch exists, but only because the work was never pushed; its commits live nowhere else
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="main",
     )
     worktree_path = worktree_path_for(repo_dir, "feature")
@@ -241,14 +241,14 @@ def test_remove_worktree_deletes_squash_merged_branch_that_was_never_pushed(
 ) -> None:
     repo_dir, _ = make_repo_with_remote
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="main",
     )
     worktree_path = worktree_path_for(repo_dir, "feature")
     vtest_helpers.make_commit(worktree_path, msg="feature work", filename="feature.txt")
     ## main moves first, so the squash commit differs from the branch tip and `git branch -d` refuses
     vtest_helpers.make_commit(repo_dir, msg="main work", filename="main.txt")
-    git_branches.cmd_squash_merge(branch_name="feature")
+    git_branches.cmd_squash_merge(branch="feature")
     git_worktrees.cmd_remove_worktree(branch_name="feature")
     assert "feature" not in vtest_helpers.local_branches(repo_dir)
 
@@ -257,14 +257,14 @@ def test_remove_worktree_deletes_squash_merged_branch_without_remote(
     make_repo_: Path,
 ) -> None:
     git_worktrees.cmd_create_worktree(
-        branch_name="feature",
+        branch="feature",
         base="main",
     )
     worktree_path = worktree_path_for(make_repo_, "feature")
     vtest_helpers.make_commit(worktree_path, msg="feature work", filename="feature.txt")
     ## main moves first, so the squash commit differs from the branch tip and `git branch -d` refuses
     vtest_helpers.make_commit(make_repo_, msg="main work", filename="main.txt")
-    git_branches.cmd_squash_merge(branch_name="feature")
+    git_branches.cmd_squash_merge(branch="feature")
     git_worktrees.cmd_remove_worktree(branch_name="feature")
     assert "feature" not in vtest_helpers.local_branches(make_repo_)
 
@@ -317,7 +317,7 @@ def test_rename_branch_moves_worktree_directory(
 ) -> None:
     vtest_helpers.git(["checkout", "-b", "old/name"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
-    git_worktrees.cmd_create_worktree(branch_name="old/name")
+    git_worktrees.cmd_create_worktree(branch="old/name")
     old_worktree_path = worktree_path_for(make_repo_, "old/name")
     assert old_worktree_path.is_dir()
     ## rename-branch operates on the current branch; switch cwd into the linked
@@ -335,7 +335,7 @@ def test_rename_branch_relinks_worktree(
 ) -> None:
     vtest_helpers.git(["checkout", "-b", "old/name"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
-    git_worktrees.cmd_create_worktree(branch_name="old/name")
+    git_worktrees.cmd_create_worktree(branch="old/name")
     old_worktree_path = worktree_path_for(make_repo_, "old/name")
     monkeypatch.chdir(old_worktree_path)
     git_worktrees.cmd_rename_branch(new_name="new/name")
@@ -364,7 +364,7 @@ def test_rename_branch_relinks_submodules(
     vtest_helpers.git(["commit", "-m", "add submodule"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "-b", "old/name"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
-    git_worktrees.cmd_create_worktree(branch_name="old/name")
+    git_worktrees.cmd_create_worktree(branch="old/name")
     old_worktree_path = worktree_path_for(make_repo_, "old/name")
     monkeypatch.chdir(old_worktree_path)
     git_worktrees.cmd_rename_branch(new_name="new/name")
@@ -382,7 +382,7 @@ def test_rename_branch_moves_worktree_in_submodule(
 ) -> None:
     _, submodule_checkout_path = make_repo_with_submodule
     monkeypatch.chdir(submodule_checkout_path)
-    git_worktrees.cmd_create_worktree(branch_name="old/name", base="main")
+    git_worktrees.cmd_create_worktree(branch="old/name", base="main")
     old_worktree_path = worktree_path_for(submodule_checkout_path, "old/name")
     monkeypatch.chdir(old_worktree_path)
     git_worktrees.cmd_rename_branch(new_name="new/name")
@@ -415,7 +415,7 @@ def test_rename_branch_aborts_when_target_path_exists(
 ) -> None:
     vtest_helpers.git(["checkout", "-b", "old/name"], cwd=make_repo_)
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
-    git_worktrees.cmd_create_worktree(branch_name="old/name")
+    git_worktrees.cmd_create_worktree(branch="old/name")
     old_worktree_path = worktree_path_for(make_repo_, "old/name")
     ## pre-create the target path to trigger the pre-flight check
     target = worktree_path_for(make_repo_, "new/name")

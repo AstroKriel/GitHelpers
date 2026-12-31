@@ -115,52 +115,52 @@ def _relink_submodule_checkouts(
 
 def cmd_create_worktree(
     *,
-    branch_name: str,
-    worktree_path: str | None = None,
+    branch: str,
+    path: str | None = None,
     base: str | None = None,
 ) -> None:
     """
     Create a worktree for a branch, initialising submodules automatically.
 
     Defaults the path to ../<repo-name>-worktrees/<branch-slug> (sibling of the main checkout).
-    When base is given, branch_name is created fresh from it (git refuses if branch_name
-    already exists); otherwise an existing branch_name is worktree'd as-is.
+    When `base` is given, `branch` is created fresh from it (git refuses if it already exists); otherwise the
+    existing `branch` is worktree'd as-is.
     """
     repo_state.require_repo()
-    if worktree_path is None:
+    if path is None:
         manage_log.log_task("deriving default worktree path from repo name and branch")
         main_worktree_path = repo_state.find_main_worktree_path()
         layout_worktree_path = _derive_layout_worktree_path(
             main_worktree_path=main_worktree_path,
-            branch_name=branch_name,
+            branch_name=branch,
         )
-        worktree_path = str(layout_worktree_path)
+        path = str(layout_worktree_path)
     manage_log.log_task("creating worktree")
     if base is None:
         cmd_worktree_add = [
             "git",
             "worktree",
             "add",
-            worktree_path,
-            branch_name,
+            path,
+            branch,
         ]
     else:
         manage_log.log_note(
             "creating branch from base",
             items={"base": base},
         )
-        ## `-b` creates branch_name fresh from base in the same step; the
+        ## `-b` creates `branch` fresh from `base` in the same step; the
         ## repo this command is run from is never switched or checked out into.
         ## `--no-track`: git auto-tracks a remote-tracking base (e.g. upstream/development)
-        ## otherwise, which is wrong: branch_name should track its own remote counterpart once
+        ## otherwise, which is wrong: `branch` should track its own remote counterpart once
         ## pushed, not the ref it was branched from (same reasoning as create-branch-from-remote).
         cmd_worktree_add = [
             "git",
             "worktree",
             "add",
-            worktree_path,
+            path,
             "-b",
-            branch_name,
+            branch,
             "--no-track",
             base,
         ]
@@ -171,7 +171,7 @@ def cmd_create_worktree(
     cmd_submodule_init = [
         "git",
         "-C",
-        worktree_path,
+        path,
         "submodule",
         "update",
         "--init",
@@ -184,30 +184,30 @@ def cmd_create_worktree(
             "no remote configured, so there is no upstream to set",
             status=manage_log.OutcomeStatus.SKIPPED,
         )
-    elif repo_state.remote_branch_exists(remote_name, branch_name):
+    elif repo_state.remote_branch_exists(remote_name, branch):
         manage_log.log_outcome(
-            f"'{remote_name}/{branch_name}' exists, so setting it as the upstream; "
+            f"'{remote_name}/{branch}' exists, so setting it as the upstream; "
             "push and pull then need no arguments, and cleanup can tell when it is deleted",
             status=manage_log.OutcomeStatus.SUCCESS,
         )
         cmd_set_upstream = [
             "git",
             "-C",
-            worktree_path,
+            path,
             "branch",
             "--set-upstream-to",
-            f"{remote_name}/{branch_name}",
-            branch_name,
+            f"{remote_name}/{branch}",
+            branch,
         ]
         manage_shell.run_cmd_and_show_output(cmd_parts=cmd_set_upstream)
     else:
         manage_log.log_outcome(
-            f"'{remote_name}/{branch_name}' is not on the remote yet; "
+            f"'{remote_name}/{branch}' is not on the remote yet; "
             "run 'git_helpers push' inside the worktree to publish it and set the upstream",
             status=manage_log.OutcomeStatus.SKIPPED,
         )
     manage_log.log_outcome(
-        f"created worktree for '{branch_name}' at '{worktree_path}'",
+        f"created worktree for '{branch}' at '{path}'",
         status=manage_log.OutcomeStatus.SUCCESS,
     )
 

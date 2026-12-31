@@ -245,8 +245,8 @@ def test_create_branch_from_remote_creates_branch(
 ) -> None:
     repo_dir, _ = make_repo_with_remote
     git_branches.cmd_create_branch_from_remote(
-        new_branch_name="new-feature",
-        start_ref="origin/main",
+        branch="new-feature",
+        base="origin/main",
     )
     assert "new-feature" in vtest_helpers.local_branches(repo_dir)
 
@@ -256,8 +256,8 @@ def test_create_branch_from_remote_sets_upstream(
 ) -> None:
     repo_dir, _ = make_repo_with_remote
     git_branches.cmd_create_branch_from_remote(
-        new_branch_name="new-feature",
-        start_ref="origin/main",
+        branch="new-feature",
+        base="origin/main",
     )
     upstream = vtest_helpers.git(
         ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
@@ -272,8 +272,8 @@ def test_create_branch_from_remote_fetches_the_remote_of_the_start_ref(
     repo_dir, _ = make_repo_with_remote
     upstream_commit_hash = vtest_helpers.add_upstream_remote_ahead(repo_dir)
     git_branches.cmd_create_branch_from_remote(
-        new_branch_name="new-feature",
-        start_ref="upstream/main",
+        branch="new-feature",
+        base="upstream/main",
     )
     assert vtest_helpers.git(["rev-parse", "new-feature"], cwd=repo_dir).stdout.strip() == upstream_commit_hash
     ## the branch is still published to the default remote
@@ -573,7 +573,7 @@ def test_squash_merge_single_commit_reuses_its_message(
         repo_dir=make_repo_,
         commit_messages=["add the feature"],
     )
-    git_branches.cmd_squash_merge(branch_name="feature")
+    git_branches.cmd_squash_merge(branch="feature")
     assert vtest_helpers.current_commit_msg(make_repo_) == "add the feature"
     assert _count_head_parents(make_repo_) == 1
     assert (make_repo_ / "feature.txt").exists()
@@ -588,7 +588,7 @@ def test_squash_merge_several_commits_make_one_commit_with_given_message(
     )
     commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
     git_branches.cmd_squash_merge(
-        branch_name="feature",
+        branch="feature",
         message="add the feature",
     )
     assert vtest_helpers.current_commit_msg(make_repo_) == "add the feature"
@@ -604,7 +604,7 @@ def test_squash_merge_several_commits_exits_without_message(
     )
     commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
     with pytest.raises(SystemExit):
-        git_branches.cmd_squash_merge(branch_name="feature")
+        git_branches.cmd_squash_merge(branch="feature")
     assert vtest_helpers.head_commit_hash(make_repo_) == commit_hash_before
 
 
@@ -619,7 +619,7 @@ def test_squash_merge_exits_when_changes_are_staged(
     vtest_helpers.git(["add", "staged.txt"], cwd=make_repo_)
     commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
     with pytest.raises(SystemExit):
-        git_branches.cmd_squash_merge(branch_name="feature")
+        git_branches.cmd_squash_merge(branch="feature")
     assert vtest_helpers.head_commit_hash(make_repo_) == commit_hash_before
 
 
@@ -631,7 +631,7 @@ def test_squash_merge_leaves_unstaged_edits_out_of_the_commit(
         commit_messages=["add the feature"],
     )
     (make_repo_ / ".commit_counter").write_text("unstaged edit")
-    git_branches.cmd_squash_merge(branch_name="feature")
+    git_branches.cmd_squash_merge(branch="feature")
     committed_paths = vtest_helpers.git(["show", "--name-only", "--format=", "HEAD"], cwd=make_repo_).stdout.split()
     assert committed_paths == ["feature.txt"]
     assert (make_repo_ / ".commit_counter").read_text() == "unstaged edit"
@@ -641,14 +641,14 @@ def test_squash_merge_exits_when_branch_is_current(
     make_repo_: Path,
 ) -> None:
     with pytest.raises(SystemExit):
-        git_branches.cmd_squash_merge(branch_name="main")
+        git_branches.cmd_squash_merge(branch="main")
 
 
 def test_squash_merge_exits_when_branch_is_missing(
     make_repo_: Path,
 ) -> None:
     with pytest.raises(SystemExit):
-        git_branches.cmd_squash_merge(branch_name="missing")
+        git_branches.cmd_squash_merge(branch="missing")
 
 
 def test_squash_merge_exits_when_branch_is_already_squashed(
@@ -658,10 +658,10 @@ def test_squash_merge_exits_when_branch_is_already_squashed(
         repo_dir=make_repo_,
         commit_messages=["add the feature"],
     )
-    git_branches.cmd_squash_merge(branch_name="feature")
+    git_branches.cmd_squash_merge(branch="feature")
     commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
     with pytest.raises(SystemExit):
-        git_branches.cmd_squash_merge(branch_name="feature")
+        git_branches.cmd_squash_merge(branch="feature")
     assert vtest_helpers.head_commit_hash(make_repo_) == commit_hash_before
 
 
@@ -681,7 +681,7 @@ def test_squash_merge_exits_when_target_is_behind_upstream(
     vtest_helpers.git(["push"], cwd=second_dir)
     commit_hash_before = vtest_helpers.head_commit_hash(repo_dir)
     with pytest.raises(SystemExit):
-        git_branches.cmd_squash_merge(branch_name="feature")
+        git_branches.cmd_squash_merge(branch="feature")
     assert vtest_helpers.head_commit_hash(repo_dir) == commit_hash_before
 
 
@@ -694,7 +694,7 @@ def test_squash_merge_commits_when_target_is_ahead_of_upstream(
         commit_messages=["add the feature"],
     )
     vtest_helpers.make_commit(repo_dir, msg="unpushed main work", filename="main.txt")
-    git_branches.cmd_squash_merge(branch_name="feature")
+    git_branches.cmd_squash_merge(branch="feature")
     assert vtest_helpers.current_commit_msg(repo_dir) == "add the feature"
 
 
@@ -709,7 +709,7 @@ def test_squash_merge_exits_on_conflict_without_committing(
     commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
     with pytest.raises(SystemExit):
         git_branches.cmd_squash_merge(
-            branch_name="feature",
+            branch="feature",
             message="add the feature",
         )
     assert vtest_helpers.head_commit_hash(make_repo_) == commit_hash_before

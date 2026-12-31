@@ -407,15 +407,17 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     description="create and push a new branch from a specific remote branch",
                     fn=git_branches.cmd_create_branch_from_remote,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="new_branch_name",
+                        cmd_args.NamedArgument(
+                            long_arg_name="branch",
                             description="the name of the new branch",
                             input_value_type=InputValueTypes.BRANCH,
+                            is_required=True,
                         ),
-                        cmd_args.PositionalArgument(
-                            param_name="start_ref",
+                        cmd_args.NamedArgument(
+                            long_arg_name="base",
                             description="the remote branch to start from, e.g. origin/development",
                             input_value_type=InputValueTypes.REF,
+                            is_required=True,
                         ),
                     ],
                 ),
@@ -425,17 +427,17 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     "create a local tracking branch for an existing remote branch and check it out",
                     fn=git_branches.cmd_track_remote_branch,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="remote_branch",
+                        cmd_args.NamedArgument(
+                            long_arg_name="remote-branch",
                             description="the remote branch to track, e.g. origin/feature",
                             input_value_type=InputValueTypes.REF,
+                            is_required=True,
                         ),
-                        cmd_args.PositionalArgument(
-                            param_name="local_branch",
+                        cmd_args.NamedArgument(
+                            long_arg_name="local-branch",
                             description=
                             "the name of the local branch (default: the name of the remote branch)",
                             input_value_type=InputValueTypes.BRANCH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
                         ),
                     ],
                 ),
@@ -445,10 +447,11 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     "squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message",
                     fn=git_branches.cmd_squash_merge,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="branch_name",
+                        cmd_args.NamedArgument(
+                            long_arg_name="branch",
                             description="the local branch to squash in",
                             input_value_type=InputValueTypes.BRANCH,
+                            is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="message",
@@ -535,17 +538,17 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     "create a worktree for an existing branch, or a new one from --base, and initialise submodules (path defaults to ../<repo>-worktrees/<branch-slug>)",
                     fn=git_worktrees.cmd_create_worktree,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="branch_name",
+                        cmd_args.NamedArgument(
+                            long_arg_name="branch",
                             description="the branch to check out in the new worktree",
                             input_value_type=InputValueTypes.BRANCH,
+                            is_required=True,
                         ),
-                        cmd_args.PositionalArgument(
-                            param_name="worktree_path",
+                        cmd_args.NamedArgument(
+                            long_arg_name="path",
                             description=
                             "where to create the worktree (default: ../<repo>-worktrees/<branch-slug>)",
                             input_value_type=InputValueTypes.PATHSPEC,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="base",
@@ -595,16 +598,16 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     "repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)",
                     fn=git_submodules.cmd_fix_submodule,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="submodule_path",
+                        cmd_args.NamedArgument(
+                            long_arg_name="path",
                             description="the path of the submodule to repair",
                             input_value_type=InputValueTypes.PATHSPEC,
+                            is_required=True,
                         ),
-                        cmd_args.PositionalArgument(
-                            param_name="branch_name",
+                        cmd_args.NamedArgument(
+                            long_arg_name="branch",
                             description="the branch to check out (default: detected from the submodule)",
                             input_value_type=InputValueTypes.BRANCH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
                         ),
                     ],
                 ),
@@ -613,21 +616,22 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     description="add a new submodule tracking its default branch and commit the result",
                     fn=git_submodules.cmd_add_submodule,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="url",
+                        cmd_args.NamedArgument(
+                            long_arg_name="url",
                             description="the URL of the repo to add",
                             input_value_type=InputValueTypes.URL,
+                            is_required=True,
                         ),
-                        cmd_args.PositionalArgument(
-                            param_name="local_name",
+                        cmd_args.NamedArgument(
+                            long_arg_name="name",
                             description="the folder name for the submodule",
                             input_value_type=InputValueTypes.TEXT,
+                            is_required=True,
                         ),
-                        cmd_args.PositionalArgument(
-                            param_name="branch_name",
+                        cmd_args.NamedArgument(
+                            long_arg_name="branch",
                             description="the branch to track (default: the default branch of the repo)",
                             input_value_type=InputValueTypes.BRANCH,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
                         ),
                     ],
                 ),
