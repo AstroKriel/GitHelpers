@@ -92,6 +92,11 @@ _BASE_NAME_ARG = cmd_args.PositionalArgument(
     input_value_type=InputValueTypes.REF,
     allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
 )
+_NAME_ONLY_ARG = cmd_args.FlagArgument(
+    long_arg_name="name-only",
+    description="list only the names of the changed files",
+)
+
 ##
 ## === COMMAND TABLE
 ##
@@ -228,10 +233,7 @@ _SHOW_DIFF_N_COMMITS_CMD = manage_cli.Command(
             long_arg_name="include-uncommitted",
             description="also include local, uncommitted changes",
         ),
-        cmd_args.FlagArgument(
-            long_arg_name="name-only",
-            description="list only the names of the changed files",
-        ),
+        _NAME_ONLY_ARG,
         _PATH_ARG,
         _WORD_DIFF_ARG,
     ],
@@ -243,10 +245,7 @@ _SHOW_DIFF_COMMITTED_CMD = manage_cli.Command(
     fn=git_inspection.show_diff_committed,
     args=[
         _BASE_ARG,
-        cmd_args.FlagArgument(
-            long_arg_name="name-only",
-            description="list only the names of the changed files",
-        ),
+        _NAME_ONLY_ARG,
         _NO_FETCH_ARG,
         _PATH_ARG,
         _WORD_DIFF_ARG,
