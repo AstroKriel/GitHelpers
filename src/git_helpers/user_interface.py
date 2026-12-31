@@ -92,601 +92,718 @@ _BASE_NAME_ARG = cmd_args.PositionalArgument(
     input_value_type=InputValueTypes.REF,
     allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
 )
-
 ##
 ## === COMMAND TABLE
 ##
+
+## --- INSPECTING TRACKING STATE
+
+_SHOW_REPO_STATE_CMD = manage_cli.Command(
+    name="show-repo-state",
+    description="show every fact git_helpers reads about this repo; start here when debugging",
+    fn=git_inspection.show_repo_state,
+)
+
+_SHOW_LOCAL_REMOTES_CMD = manage_cli.Command(
+    name="show-local-remotes",
+    description="list all configured remotes and their URLs",
+    fn=git_inspection.show_local_remotes,
+)
+
+_SHOW_CURRENT_COMMIT_HASH_CMD = manage_cli.Command(
+    name="show-current-commit-hash",
+    description="print the full commit hash that HEAD currently points to",
+    fn=git_inspection.show_current_commit_hash,
+)
+
+_SHOW_BRANCHES_STATUS_CMD = manage_cli.Command(
+    name="show-branches-status",
+    description="see all local branches and whether they're ahead or behind their remote (fetches first)",
+    fn=git_inspection.show_branches_status,
+)
+
+_COUNT_AHEAD_BEHIND_CMD = manage_cli.Command(
+    name="count-ahead-behind",
+    description="show how many commits the current branch is ahead of and behind its upstream",
+    fn=git_inspection.count_ahead_behind,
+)
+
+_SHOW_UNPULLED_COMMITS_CMD = manage_cli.Command(
+    name="show-unpulled-commits",
+    description="list commits on the remote that haven't been pulled yet",
+    fn=git_inspection.show_unpulled_commits,
+)
+
+_SHOW_RECENT_COMMITS_CMD = manage_cli.Command(
+    name="show-recent-commits",
+    description="show the last N commits on the current branch (default: 20)",
+    fn=git_inspection.show_recent_commits,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="max-entries",
+            description="how many commits to show",
+            input_value_type=InputValueTypes.NUMBER,
+            default_value=20,
+        ),
+        _SHOW_FILES_CHANGED_ARG,
+    ],
+)
+
+_SHOW_COMMITS_ON_BRANCH_CMD = manage_cli.Command(
+    name="show-commits-on-branch",
+    description="show commits on the current branch that are not on the base; fetches first",
+    fn=git_inspection.show_commits_on_branch,
+    args=[
+        _BASE_ARG,
+        _SHOW_FILES_CHANGED_ARG,
+        _NO_FETCH_ARG,
+    ],
+)
+
+## --- INSPECTING CHANGES
+
+_SHOW_COMMIT_CMD = manage_cli.Command(
+    name="show-commit",
+    description="show the message and diff introduced by a specific commit",
+    fn=git_inspection.show_commit,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="commit",
+            description="the commit to show, e.g. a hash or HEAD~1",
+            input_value_type=InputValueTypes.COMMIT,
+        ),
+        _WORD_DIFF_ARG,
+    ],
+)
+
+_SHOW_COMMIT_INFO_CMD = manage_cli.Command(
+    name="show-commit-info",
+    description="show the full hash, author date, and subject for a commit; fetches it first if not local",
+    fn=git_inspection.show_commit_info,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="commit",
+            description="the commit to describe, e.g. a hash or HEAD~1",
+            input_value_type=InputValueTypes.COMMIT,
+        ),
+    ],
+)
+
+_SHOW_DIFF_UNCOMMITTED_CMD = manage_cli.Command(
+    name="show-diff-uncommitted",
+    description="show all local changes vs HEAD; optionally scope to a filepath",
+    fn=git_inspection.show_diff,
+    args=[
+        _PATH_ARG,
+        _WORD_DIFF_ARG,
+    ],
+)
+
+_SHOW_DIFF_UNTRACKED_CMD = manage_cli.Command(
+    name="show-diff-untracked",
+    description="show the diff for an untracked file, as if it were newly added",
+    fn=git_inspection.show_diff_untracked,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="path",
+            description="the untracked file to show",
+            input_value_type=InputValueTypes.PATHSPEC,
+        ),
+        _WORD_DIFF_ARG,
+    ],
+)
+
+_SHOW_DIFF_N_COMMITS_CMD = manage_cli.Command(
+    name="show-diff-n-commits",
+    description="show changes over the last N commits; add --include-uncommitted to include local changes",
+    fn=git_inspection.show_diff_last,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="num-commits",
+            description="how many commits back to compare against",
+            input_value_type=InputValueTypes.NUMBER,
+            is_required=True,
+        ),
+        cmd_args.FlagArgument(
+            long_arg_name="include-uncommitted",
+            description="also include local, uncommitted changes",
+        ),
+        cmd_args.FlagArgument(
+            long_arg_name="name-only",
+            description="list only the names of the changed files",
+        ),
+        _PATH_ARG,
+        _WORD_DIFF_ARG,
+    ],
+)
+
+_SHOW_DIFF_COMMITTED_CMD = manage_cli.Command(
+    name="show-diff-committed",
+    description="show committed changes on the current branch vs a base; fetches first",
+    fn=git_inspection.show_diff_committed,
+    args=[
+        _BASE_ARG,
+        cmd_args.FlagArgument(
+            long_arg_name="name-only",
+            description="list only the names of the changed files",
+        ),
+        _NO_FETCH_ARG,
+        _PATH_ARG,
+        _WORD_DIFF_ARG,
+    ],
+)
+
+## --- STASHING WORK
+
+_STASH_WORK_CMD = manage_cli.Command(
+    name="stash-work",
+    description="temporarily save uncommitted work so you can switch context; optionally label it",
+    fn=git_sync.cmd_stash_work,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="name",
+            description="a label for the stash",
+            input_value_type=InputValueTypes.TEXT,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+    ],
+)
+
+_UNSTASH_WORK_CMD = manage_cli.Command(
+    name="unstash-work",
+    description="restore the most recently stashed work, or a specific stash by name",
+    fn=git_sync.cmd_unstash_work,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="name",
+            description="the label of the stash to restore (default: the most recent stash)",
+            input_value_type=InputValueTypes.TEXT,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+    ],
+)
+
+## --- IGNORING LOCAL EDITS
+
+_IGNORE_LOCAL_EDITS_CMD = manage_cli.Command(
+    name="ignore-local-edits",
+    description="hide local edits to tracked files from status/diff/add, without committing them",
+    fn=git_local_edits.cmd_ignore_local_edits,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="paths",
+            description="the tracked files whose local edits to hide",
+            input_value_type=InputValueTypes.PATHSPEC,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
+        ),
+    ],
+)
+
+_UNIGNORE_LOCAL_EDITS_CMD = manage_cli.Command(
+    name="unignore-local-edits",
+    description="reverse ignore-local-edits; local edits to these files become visible again",
+    fn=git_local_edits.cmd_unignore_local_edits,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="paths",
+            description="the tracked files whose local edits to show again",
+            input_value_type=InputValueTypes.PATHSPEC,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
+        ),
+    ],
+)
+
+## --- EDITING THE LAST COMMIT
+
+_AMEND_LAST_COMMIT_CMD = manage_cli.Command(
+    name="amend-last-commit",
+    description="fold staged changes into the last commit; optionally update the message too",
+    fn=git_sync.cmd_amend_last_commit,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="msg",
+            description="a new message for the commit (default: keep the current message)",
+            input_value_type=InputValueTypes.MESSAGE,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_MORE,
+        ),
+    ],
+)
+
+_RENAME_LAST_COMMIT_CMD = manage_cli.Command(
+    name="rename-last-commit",
+    description="update the message of the last commit without changing its content (rewrites history)",
+    fn=git_sync.cmd_rename_last_commit,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="msg",
+            description="the new message for the commit",
+            input_value_type=InputValueTypes.MESSAGE,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
+        ),
+    ],
+)
+
+## --- SYNCING WITH THE REMOTE
+
+_PUSH_CMD = manage_cli.Command(
+    name="push",
+    description="push the current branch; sets the upstream automatically if it's a new branch",
+    fn=git_sync.cmd_push,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="extra_args",
+            description="extra args passed on to git push",
+            input_value_type=InputValueTypes.TEXT,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_MORE,
+        ),
+    ],
+)
+
+_SYNC_BRANCH_CMD = manage_cli.Command(
+    name="sync-branch",
+    description="bring the current branch up to date with its upstream (or an explicit remote branch)",
+    fn=git_sync.cmd_sync_branch,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="base_name",
+            description="remote-qualified branch to merge, e.g. origin/main (default: the upstream)",
+            input_value_type=InputValueTypes.REF,
+            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
+        ),
+        cmd_args.FlagArgument(
+            long_arg_name="allow-dirty",
+            description="skip the check for uncommitted changes to tracked files",
+        ),
+    ],
+)
+
+## --- MANAGING BRANCHES
+
+_CREATE_BRANCH_FROM_DEFAULT_CMD = manage_cli.Command(
+    name="create-branch-from-default",
+    description="create and push a new branch from the remote default (e.g. origin/main)",
+    fn=git_branches.cmd_create_branch_from_default,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="new_branch_name",
+            description="the name of the new branch",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+_CREATE_BRANCH_FROM_REMOTE_CMD = manage_cli.Command(
+    name="create-branch-from-remote",
+    description="create and push a new branch from a specific remote branch",
+    fn=git_branches.cmd_create_branch_from_remote,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="branch",
+            description="the name of the new branch",
+            input_value_type=InputValueTypes.BRANCH,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="base",
+            description="the remote branch to start from, e.g. origin/development",
+            input_value_type=InputValueTypes.REF,
+            is_required=True,
+        ),
+    ],
+)
+
+_TRACK_REMOTE_BRANCH_CMD = manage_cli.Command(
+    name="track-remote-branch",
+    description="create a local tracking branch for an existing remote branch and check it out",
+    fn=git_branches.cmd_track_remote_branch,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="remote-branch",
+            description="the remote branch to track, e.g. origin/feature",
+            input_value_type=InputValueTypes.REF,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="local-branch",
+            description="the name of the local branch (default: the name of the remote branch)",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+_SQUASH_MERGE_CMD = manage_cli.Command(
+    name="squash-merge",
+    description=
+    "squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message",
+    fn=git_branches.cmd_squash_merge,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="branch",
+            description="the local branch to squash in",
+            input_value_type=InputValueTypes.BRANCH,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="message",
+            description=
+            "the message for the squash commit; required when the branch has several commits, since there is no single message to reuse",
+            input_value_type=InputValueTypes.MESSAGE,
+        ),
+    ],
+)
+
+_DELETE_LOCAL_BRANCH_CMD = manage_cli.Command(
+    name="delete-local-branch",
+    description="delete a local branch safely (refuses if it has unmerged commits)",
+    fn=git_branches.cmd_delete_local_branch,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="branch_name",
+            description="the branch to delete",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+_PRUNE_GONE_LOCALS_CMD = manage_cli.Command(
+    name="prune-gone-locals",
+    description="delete local branches whose remote counterpart has been deleted; keeps unmerged ones",
+    fn=git_branches.cmd_prune_gone_locals,
+)
+
+_FORCE_DELETE_GONE_CMD = manage_cli.Command(
+    name="force-delete-gone",
+    description="force-delete [gone] local branches regardless of merge status, including unmerged work",
+    fn=git_branches.cmd_force_delete_gone,
+)
+
+_PRUNE_MERGED_LOCALS_CMD = manage_cli.Command(
+    name="prune-merged-locals",
+    description="delete local branches whose commits are already in the base branch",
+    fn=git_branches.cmd_prune_merged_locals,
+    args=[_BASE_NAME_ARG],
+)
+
+_CLEANUP_LOCAL_BRANCHES_CMD = manage_cli.Command(
+    name="cleanup-local-branches",
+    description="delete all gone and merged local branches in one step",
+    fn=git_branches.cmd_cleanup_local_branches,
+    args=[_BASE_NAME_ARG],
+)
+
+_PRUNE_MERGED_REMOTES_CMD = manage_cli.Command(
+    name="prune-merged-remotes",
+    description=
+    "delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; asks first",
+    fn=git_branches.cmd_prune_merged_remotes,
+    args=[_BASE_NAME_ARG],
+)
+
+_DELETE_REMOTE_BRANCH_CMD = manage_cli.Command(
+    name="delete-remote-branch",
+    description="delete one branch from its remote, showing its tip commit first; asks first",
+    fn=git_branches.cmd_delete_remote_branch,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="remote_branch",
+            description="the remote branch to delete, e.g. origin/feature",
+            input_value_type=InputValueTypes.REF,
+        ),
+    ],
+)
+
+_RENAME_BRANCH_CMD = manage_cli.Command(
+    name="rename-branch",
+    description="rename the current branch; moves and relinks its worktree automatically if one exists",
+    fn=git_worktrees.cmd_rename_branch,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="new_name",
+            description="the new name for the current branch",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+## --- MANAGING WORKTREES
+
+_CREATE_WORKTREE_CMD = manage_cli.Command(
+    name="create-worktree",
+    description=
+    "create a worktree for an existing branch, or a new one from --base, and initialise submodules (path defaults to ../<repo>-worktrees/<branch-slug>)",
+    fn=git_worktrees.cmd_create_worktree,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="branch",
+            description="the branch to check out in the new worktree",
+            input_value_type=InputValueTypes.BRANCH,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="path",
+            description="where to create the worktree (default: ../<repo>-worktrees/<branch-slug>)",
+            input_value_type=InputValueTypes.PATHSPEC,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="base",
+            description=
+            "create the branch fresh from this ref instead of using an existing branch, e.g. upstream/development",
+            input_value_type=InputValueTypes.REF,
+        ),
+    ],
+)
+
+_REMOVE_WORKTREE_CMD = manage_cli.Command(
+    name="remove-worktree",
+    description=
+    "remove a worktree and delete its local branch in one step; keeps a branch that was never pushed and is not merged",
+    fn=git_worktrees.cmd_remove_worktree,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="branch_name",
+            description="the branch whose worktree to remove",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+_PRUNE_WORKTREES_CMD = manage_cli.Command(
+    name="prune-worktrees",
+    description="remove all worktrees whose upstream branch has been deleted and delete their local branches",
+    fn=git_worktrees.cmd_prune_worktrees,
+)
+
+## --- SUBMODULES
+
+_SHOW_SUBMODULES_STATUS_CMD = manage_cli.Command(
+    name="show-submodules-status",
+    description="show the current state of each submodule (commit hash and init status)",
+    fn=git_inspection.show_submodules_status,
+)
+
+_UPDATE_SUBMODULES_CMD = manage_cli.Command(
+    name="update-submodules",
+    description="update all submodules to their latest commit on the tracked branch",
+    fn=git_submodules.cmd_update_submodules,
+)
+
+_FIX_SUBMODULE_CMD = manage_cli.Command(
+    name="fix-submodule",
+    description=
+    "repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)",
+    fn=git_submodules.cmd_fix_submodule,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="path",
+            description="the path of the submodule to repair",
+            input_value_type=InputValueTypes.PATHSPEC,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="branch",
+            description="the branch to check out (default: detected from the submodule)",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+_ADD_SUBMODULE_CMD = manage_cli.Command(
+    name="add-submodule",
+    description="add a new submodule tracking its default branch and commit the result",
+    fn=git_submodules.cmd_add_submodule,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="url",
+            description="the URL of the repo to add",
+            input_value_type=InputValueTypes.URL,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="name",
+            description="the folder name for the submodule",
+            input_value_type=InputValueTypes.TEXT,
+            is_required=True,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="branch",
+            description="the branch to track (default: the default branch of the repo)",
+            input_value_type=InputValueTypes.BRANCH,
+        ),
+    ],
+)
+
+## --- SUMMARY
+
+_SCAN_REPOS_CMD = manage_cli.Command(
+    name="scan-repos",
+    description="scan below CWD for dirty, unpushed, and recently active git repos",
+    fn=git_scan.scan_repos,
+    args=[
+        cmd_args.NamedArgument(
+            long_arg_name="depth",
+            description="how many folders deep to look",
+            input_value_type=InputValueTypes.NUMBER,
+            default_value=3,
+        ),
+        cmd_args.NamedArgument(
+            long_arg_name="since",
+            description="only repos active in the last N days; counts commits per repo",
+            input_value_type=InputValueTypes.NUMBER,
+        ),
+        _NO_FETCH_ARG,
+        cmd_args.FlagArgument(
+            long_arg_name="pull",
+            description="fast-forward pull the checked-out branch in each repo where it is behind and clean",
+        ),
+        cmd_args.FlagArgument(
+            long_arg_name="push",
+            description="push each branch that is ahead of its established upstream (skips diverged branches)",
+        ),
+    ],
+)
+
+## --- GLOBAL GIT CONFIGURATION
+
+_SET_GLOBAL_CONFIG_CMD = manage_cli.Command(
+    name="set-global-config",
+    description=
+    "set sensible defaults in ~/.gitconfig (fast-forward preferred, rerere enabled, default branch main)",
+    fn=git_config.cmd_set_global_config,
+)
+
+_SHOW_GLOBAL_CONFIG_CMD = manage_cli.Command(
+    name="show-global-config",
+    description="show the current values of the git settings this tool manages",
+    fn=git_config.show_global_config,
+)
+
+## --- GROUPS
+
+_INSPECTING_TRACKING_STATE_GROUP = manage_cli.CommandGroup(
+    title="Inspecting tracking state",
+    cmds=[
+        _SHOW_REPO_STATE_CMD,
+        _SHOW_LOCAL_REMOTES_CMD,
+        _SHOW_CURRENT_COMMIT_HASH_CMD,
+        _SHOW_BRANCHES_STATUS_CMD,
+        _COUNT_AHEAD_BEHIND_CMD,
+        _SHOW_UNPULLED_COMMITS_CMD,
+        _SHOW_RECENT_COMMITS_CMD,
+        _SHOW_COMMITS_ON_BRANCH_CMD,
+    ],
+)
+
+_INSPECTING_CHANGES_GROUP = manage_cli.CommandGroup(
+    title="Inspecting changes",
+    cmds=[
+        _SHOW_COMMIT_CMD,
+        _SHOW_COMMIT_INFO_CMD,
+        _SHOW_DIFF_UNCOMMITTED_CMD,
+        _SHOW_DIFF_UNTRACKED_CMD,
+        _SHOW_DIFF_N_COMMITS_CMD,
+        _SHOW_DIFF_COMMITTED_CMD,
+    ],
+)
+
+_STASHING_WORK_GROUP = manage_cli.CommandGroup(
+    title="Stashing work",
+    cmds=[
+        _STASH_WORK_CMD,
+        _UNSTASH_WORK_CMD,
+    ],
+)
+
+_IGNORING_LOCAL_EDITS_GROUP = manage_cli.CommandGroup(
+    title="Ignoring local edits",
+    cmds=[
+        _IGNORE_LOCAL_EDITS_CMD,
+        _UNIGNORE_LOCAL_EDITS_CMD,
+    ],
+)
+
+_EDITING_THE_LAST_COMMIT_GROUP = manage_cli.CommandGroup(
+    title="Editing the last commit",
+    cmds=[
+        _AMEND_LAST_COMMIT_CMD,
+        _RENAME_LAST_COMMIT_CMD,
+    ],
+)
+
+_SYNCING_WITH_THE_REMOTE_GROUP = manage_cli.CommandGroup(
+    title="Syncing with the remote",
+    cmds=[
+        _PUSH_CMD,
+        _SYNC_BRANCH_CMD,
+    ],
+)
+
+_MANAGING_BRANCHES_GROUP = manage_cli.CommandGroup(
+    title="Managing branches",
+    cmds=[
+        _CREATE_BRANCH_FROM_DEFAULT_CMD,
+        _CREATE_BRANCH_FROM_REMOTE_CMD,
+        _TRACK_REMOTE_BRANCH_CMD,
+        _SQUASH_MERGE_CMD,
+        _DELETE_LOCAL_BRANCH_CMD,
+        _PRUNE_GONE_LOCALS_CMD,
+        _FORCE_DELETE_GONE_CMD,
+        _PRUNE_MERGED_LOCALS_CMD,
+        _CLEANUP_LOCAL_BRANCHES_CMD,
+        _PRUNE_MERGED_REMOTES_CMD,
+        _DELETE_REMOTE_BRANCH_CMD,
+        _RENAME_BRANCH_CMD,
+    ],
+)
+
+_MANAGING_WORKTREES_GROUP = manage_cli.CommandGroup(
+    title="Managing worktrees",
+    cmds=[
+        _CREATE_WORKTREE_CMD,
+        _REMOVE_WORKTREE_CMD,
+        _PRUNE_WORKTREES_CMD,
+    ],
+)
+
+_SUBMODULES_GROUP = manage_cli.CommandGroup(
+    title="Submodules",
+    cmds=[
+        _SHOW_SUBMODULES_STATUS_CMD,
+        _UPDATE_SUBMODULES_CMD,
+        _FIX_SUBMODULE_CMD,
+        _ADD_SUBMODULE_CMD,
+    ],
+)
+
+_SUMMARY_GROUP = manage_cli.CommandGroup(
+    title="Summary",
+    cmds=[
+        _SCAN_REPOS_CMD,
+    ],
+)
+
+_GLOBAL_GIT_CONFIGURATION_GROUP = manage_cli.CommandGroup(
+    title="Global git configuration",
+    cmds=[
+        _SET_GLOBAL_CONFIG_CMD,
+        _SHOW_GLOBAL_CONFIG_CMD,
+    ],
+)
 
 COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
     name="git_helpers",
     description="git workflow helpers",
     cmd_groups=[
-        manage_cli.CommandGroup(
-            title="Inspecting tracking state",
-            cmds=[
-                manage_cli.Command(
-                    name="show-repo-state",
-                    description="show every fact git_helpers reads about this repo; start here when debugging",
-                    fn=git_inspection.show_repo_state,
-                ),
-                manage_cli.Command(
-                    name="show-local-remotes",
-                    description="list all configured remotes and their URLs",
-                    fn=git_inspection.show_local_remotes,
-                ),
-                manage_cli.Command(
-                    name="show-current-commit-hash",
-                    description="print the full commit hash that HEAD currently points to",
-                    fn=git_inspection.show_current_commit_hash,
-                ),
-                manage_cli.Command(
-                    name="show-branches-status",
-                    description=
-                    "see all local branches and whether they're ahead or behind their remote (fetches first)",
-                    fn=git_inspection.show_branches_status,
-                ),
-                manage_cli.Command(
-                    name="count-ahead-behind",
-                    description="show how many commits the current branch is ahead of and behind its upstream",
-                    fn=git_inspection.count_ahead_behind,
-                ),
-                manage_cli.Command(
-                    name="show-unpulled-commits",
-                    description="list commits on the remote that haven't been pulled yet",
-                    fn=git_inspection.show_unpulled_commits,
-                ),
-                manage_cli.Command(
-                    name="show-recent-commits",
-                    description="show the last N commits on the current branch (default: 20)",
-                    fn=git_inspection.show_recent_commits,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="max-entries",
-                            description="how many commits to show",
-                            input_value_type=InputValueTypes.NUMBER,
-                            default_value=20,
-                        ),
-                        _SHOW_FILES_CHANGED_ARG,
-                    ],
-                ),
-                manage_cli.Command(
-                    name="show-commits-on-branch",
-                    description="show commits on the current branch that are not on the base; fetches first",
-                    fn=git_inspection.show_commits_on_branch,
-                    args=[
-                        _BASE_ARG,
-                        _SHOW_FILES_CHANGED_ARG,
-                        _NO_FETCH_ARG,
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Inspecting changes",
-            cmds=[
-                manage_cli.Command(
-                    name="show-commit",
-                    description="show the message and diff introduced by a specific commit",
-                    fn=git_inspection.show_commit,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="commit",
-                            description="the commit to show, e.g. a hash or HEAD~1",
-                            input_value_type=InputValueTypes.COMMIT,
-                        ),
-                        _WORD_DIFF_ARG,
-                    ],
-                ),
-                manage_cli.Command(
-                    name="show-commit-info",
-                    description=
-                    "show the full hash, author date, and subject for a commit; fetches it first if not local",
-                    fn=git_inspection.show_commit_info,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="commit",
-                            description="the commit to describe, e.g. a hash or HEAD~1",
-                            input_value_type=InputValueTypes.COMMIT,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="show-diff-uncommitted",
-                    description="show all local changes vs HEAD; optionally scope to a filepath",
-                    fn=git_inspection.show_diff,
-                    args=[
-                        _PATH_ARG,
-                        _WORD_DIFF_ARG,
-                    ],
-                ),
-                manage_cli.Command(
-                    name="show-diff-untracked",
-                    description="show the diff for an untracked file, as if it were newly added",
-                    fn=git_inspection.show_diff_untracked,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="path",
-                            description="the untracked file to show",
-                            input_value_type=InputValueTypes.PATHSPEC,
-                        ),
-                        _WORD_DIFF_ARG,
-                    ],
-                ),
-                manage_cli.Command(
-                    name="show-diff-n-commits",
-                    description=
-                    "show changes over the last N commits; add --include-uncommitted to include local changes",
-                    fn=git_inspection.show_diff_last,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="num-commits",
-                            description="how many commits back to compare against",
-                            input_value_type=InputValueTypes.NUMBER,
-                            is_required=True,
-                        ),
-                        cmd_args.FlagArgument(
-                            long_arg_name="include-uncommitted",
-                            description="also include local, uncommitted changes",
-                        ),
-                        cmd_args.FlagArgument(
-                            long_arg_name="name-only",
-                            description="list only the names of the changed files",
-                        ),
-                        _PATH_ARG,
-                        _WORD_DIFF_ARG,
-                    ],
-                ),
-                manage_cli.Command(
-                    name="show-diff-committed",
-                    description="show committed changes on the current branch vs a base; fetches first",
-                    fn=git_inspection.show_diff_committed,
-                    args=[
-                        _BASE_ARG,
-                        cmd_args.FlagArgument(
-                            long_arg_name="name-only",
-                            description="list only the names of the changed files",
-                        ),
-                        _NO_FETCH_ARG,
-                        _PATH_ARG,
-                        _WORD_DIFF_ARG,
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Stashing work",
-            cmds=[
-                manage_cli.Command(
-                    name="stash-work",
-                    description=
-                    "temporarily save uncommitted work so you can switch context; optionally label it",
-                    fn=git_sync.cmd_stash_work,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="name",
-                            description="a label for the stash",
-                            input_value_type=InputValueTypes.TEXT,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="unstash-work",
-                    description="restore the most recently stashed work, or a specific stash by name",
-                    fn=git_sync.cmd_unstash_work,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="name",
-                            description="the label of the stash to restore (default: the most recent stash)",
-                            input_value_type=InputValueTypes.TEXT,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Ignoring local edits",
-            cmds=[
-                manage_cli.Command(
-                    name="ignore-local-edits",
-                    description=
-                    "hide local edits to tracked files from status/diff/add, without committing them",
-                    fn=git_local_edits.cmd_ignore_local_edits,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="paths",
-                            description="the tracked files whose local edits to hide",
-                            input_value_type=InputValueTypes.PATHSPEC,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="unignore-local-edits",
-                    description="reverse ignore-local-edits; local edits to these files become visible again",
-                    fn=git_local_edits.cmd_unignore_local_edits,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="paths",
-                            description="the tracked files whose local edits to show again",
-                            input_value_type=InputValueTypes.PATHSPEC,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Editing the last commit",
-            cmds=[
-                manage_cli.Command(
-                    name="amend-last-commit",
-                    description="fold staged changes into the last commit; optionally update the message too",
-                    fn=git_sync.cmd_amend_last_commit,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="msg",
-                            description="a new message for the commit (default: keep the current message)",
-                            input_value_type=InputValueTypes.MESSAGE,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_MORE,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="rename-last-commit",
-                    description=
-                    "update the message of the last commit without changing its content (rewrites history)",
-                    fn=git_sync.cmd_rename_last_commit,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="msg",
-                            description="the new message for the commit",
-                            input_value_type=InputValueTypes.MESSAGE,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Syncing with the remote",
-            cmds=[
-                manage_cli.Command(
-                    name="push",
-                    description=
-                    "push the current branch; sets the upstream automatically if it's a new branch",
-                    fn=git_sync.cmd_push,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="extra_args",
-                            description="extra args passed on to git push",
-                            input_value_type=InputValueTypes.TEXT,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_MORE,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="sync-branch",
-                    description=
-                    "bring the current branch up to date with its upstream (or an explicit remote branch)",
-                    fn=git_sync.cmd_sync_branch,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="base_name",
-                            description=
-                            "remote-qualified branch to merge, e.g. origin/main (default: the upstream)",
-                            input_value_type=InputValueTypes.REF,
-                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ZERO_OR_ONE,
-                        ),
-                        cmd_args.FlagArgument(
-                            long_arg_name="allow-dirty",
-                            description="skip the check for uncommitted changes to tracked files",
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Managing branches",
-            cmds=[
-                manage_cli.Command(
-                    name="create-branch-from-default",
-                    description="create and push a new branch from the remote default (e.g. origin/main)",
-                    fn=git_branches.cmd_create_branch_from_default,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="new_branch_name",
-                            description="the name of the new branch",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="create-branch-from-remote",
-                    description="create and push a new branch from a specific remote branch",
-                    fn=git_branches.cmd_create_branch_from_remote,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="branch",
-                            description="the name of the new branch",
-                            input_value_type=InputValueTypes.BRANCH,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="base",
-                            description="the remote branch to start from, e.g. origin/development",
-                            input_value_type=InputValueTypes.REF,
-                            is_required=True,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="track-remote-branch",
-                    description=
-                    "create a local tracking branch for an existing remote branch and check it out",
-                    fn=git_branches.cmd_track_remote_branch,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="remote-branch",
-                            description="the remote branch to track, e.g. origin/feature",
-                            input_value_type=InputValueTypes.REF,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="local-branch",
-                            description=
-                            "the name of the local branch (default: the name of the remote branch)",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="squash-merge",
-                    description=
-                    "squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message",
-                    fn=git_branches.cmd_squash_merge,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="branch",
-                            description="the local branch to squash in",
-                            input_value_type=InputValueTypes.BRANCH,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="message",
-                            description="the message for the squash commit; required when the branch has several commits, since there is no single message to reuse",
-                            input_value_type=InputValueTypes.MESSAGE,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="delete-local-branch",
-                    description="delete a local branch safely (refuses if it has unmerged commits)",
-                    fn=git_branches.cmd_delete_local_branch,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="branch_name",
-                            description="the branch to delete",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="prune-gone-locals",
-                    description="delete local branches whose remote counterpart has been deleted; keeps unmerged ones",
-                    fn=git_branches.cmd_prune_gone_locals,
-                ),
-                manage_cli.Command(
-                    name="force-delete-gone",
-                    description=
-                    "force-delete [gone] local branches regardless of merge status, including unmerged work",
-                    fn=git_branches.cmd_force_delete_gone,
-                ),
-                manage_cli.Command(
-                    name="prune-merged-locals",
-                    description="delete local branches whose commits are already in the base branch",
-                    fn=git_branches.cmd_prune_merged_locals,
-                    args=[_BASE_NAME_ARG],
-                ),
-                manage_cli.Command(
-                    name="cleanup-local-branches",
-                    description="delete all gone and merged local branches in one step",
-                    fn=git_branches.cmd_cleanup_local_branches,
-                    args=[_BASE_NAME_ARG],
-                ),
-                manage_cli.Command(
-                    name="prune-merged-remotes",
-                    description=
-                    "delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; asks first",
-                    fn=git_branches.cmd_prune_merged_remotes,
-                    args=[_BASE_NAME_ARG],
-                ),
-                manage_cli.Command(
-                    name="delete-remote-branch",
-                    description="delete one branch from its remote, showing its tip commit first; asks first",
-                    fn=git_branches.cmd_delete_remote_branch,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="remote_branch",
-                            description="the remote branch to delete, e.g. origin/feature",
-                            input_value_type=InputValueTypes.REF,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="rename-branch",
-                    description=
-                    "rename the current branch; moves and relinks its worktree automatically if one exists",
-                    fn=git_worktrees.cmd_rename_branch,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="new_name",
-                            description="the new name for the current branch",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Managing worktrees",
-            cmds=[
-                manage_cli.Command(
-                    name="create-worktree",
-                    description=
-                    "create a worktree for an existing branch, or a new one from --base, and initialise submodules (path defaults to ../<repo>-worktrees/<branch-slug>)",
-                    fn=git_worktrees.cmd_create_worktree,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="branch",
-                            description="the branch to check out in the new worktree",
-                            input_value_type=InputValueTypes.BRANCH,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="path",
-                            description=
-                            "where to create the worktree (default: ../<repo>-worktrees/<branch-slug>)",
-                            input_value_type=InputValueTypes.PATHSPEC,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="base",
-                            description=
-                            "create the branch fresh from this ref instead of using an existing branch, e.g. upstream/development",
-                            input_value_type=InputValueTypes.REF,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="remove-worktree",
-                    description=
-                    "remove a worktree and delete its local branch in one step; keeps a branch that was never pushed and is not merged",
-                    fn=git_worktrees.cmd_remove_worktree,
-                    args=[
-                        cmd_args.PositionalArgument(
-                            param_name="branch_name",
-                            description="the branch whose worktree to remove",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="prune-worktrees",
-                    description=
-                    "remove all worktrees whose upstream branch has been deleted and delete their local branches",
-                    fn=git_worktrees.cmd_prune_worktrees,
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Submodules",
-            cmds=[
-                manage_cli.Command(
-                    name="show-submodules-status",
-                    description="show the current state of each submodule (commit hash and init status)",
-                    fn=git_inspection.show_submodules_status,
-                ),
-                manage_cli.Command(
-                    name="update-submodules",
-                    description="update all submodules to their latest commit on the tracked branch",
-                    fn=git_submodules.cmd_update_submodules,
-                ),
-                manage_cli.Command(
-                    name="fix-submodule",
-                    description=
-                    "repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)",
-                    fn=git_submodules.cmd_fix_submodule,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="path",
-                            description="the path of the submodule to repair",
-                            input_value_type=InputValueTypes.PATHSPEC,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="branch",
-                            description="the branch to check out (default: detected from the submodule)",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-                manage_cli.Command(
-                    name="add-submodule",
-                    description="add a new submodule tracking its default branch and commit the result",
-                    fn=git_submodules.cmd_add_submodule,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="url",
-                            description="the URL of the repo to add",
-                            input_value_type=InputValueTypes.URL,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="name",
-                            description="the folder name for the submodule",
-                            input_value_type=InputValueTypes.TEXT,
-                            is_required=True,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="branch",
-                            description="the branch to track (default: the default branch of the repo)",
-                            input_value_type=InputValueTypes.BRANCH,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Summary",
-            cmds=[
-                manage_cli.Command(
-                    name="scan-repos",
-                    description="scan below CWD for dirty, unpushed, and recently active git repos",
-                    fn=git_scan.scan_repos,
-                    args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="depth",
-                            description="how many folders deep to look",
-                            input_value_type=InputValueTypes.NUMBER,
-                            default_value=3,
-                        ),
-                        cmd_args.NamedArgument(
-                            long_arg_name="since",
-                            description="only repos active in the last N days; counts commits per repo",
-                            input_value_type=InputValueTypes.NUMBER,
-                        ),
-                        _NO_FETCH_ARG,
-                        cmd_args.FlagArgument(
-                            long_arg_name="pull",
-                            description=
-                            "fast-forward pull the checked-out branch in each repo where it is behind and clean",
-                        ),
-                        cmd_args.FlagArgument(
-                            long_arg_name="push",
-                            description=
-                            "push each branch that is ahead of its established upstream (skips diverged branches)",
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        manage_cli.CommandGroup(
-            title="Global git configuration",
-            cmds=[
-                manage_cli.Command(
-                    name="set-global-config",
-                    description=
-                    "set sensible defaults in ~/.gitconfig (fast-forward preferred, rerere enabled, default branch main)",
-                    fn=git_config.cmd_set_global_config,
-                ),
-                manage_cli.Command(
-                    name="show-global-config",
-                    description="show the current values of the git settings this tool manages",
-                    fn=git_config.show_global_config,
-                ),
-            ],
-        ),
+        _INSPECTING_TRACKING_STATE_GROUP,
+        _INSPECTING_CHANGES_GROUP,
+        _STASHING_WORK_GROUP,
+        _IGNORING_LOCAL_EDITS_GROUP,
+        _EDITING_THE_LAST_COMMIT_GROUP,
+        _SYNCING_WITH_THE_REMOTE_GROUP,
+        _MANAGING_BRANCHES_GROUP,
+        _MANAGING_WORKTREES_GROUP,
+        _SUBMODULES_GROUP,
+        _SUMMARY_GROUP,
+        _GLOBAL_GIT_CONFIGURATION_GROUP,
     ],
 )
 
