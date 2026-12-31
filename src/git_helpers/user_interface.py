@@ -63,15 +63,15 @@ class InputValueTypes(cmd_args.InputValueTypes):
 ## === SHARED ARGUMENTS
 ##
 
-_WORD_DIFF_FLAG = cmd_args.FlagArgument(
+_WORD_DIFF_ARG = cmd_args.FlagArgument(
     long_arg_name="word-diff",
     description="highlight only the changed words inline, instead of whole re-flowed lines",
 )
-_SHOW_FILES_CHANGED_FLAG = cmd_args.FlagArgument(
+_SHOW_FILES_CHANGED_ARG = cmd_args.FlagArgument(
     long_arg_name="show-files-changed",
     description="list the files each commit changed",
 )
-_NO_FETCH_FLAG = cmd_args.FlagArgument(
+_NO_FETCH_ARG = cmd_args.FlagArgument(
     long_arg_name="no-fetch",
     description="skip fetching from the remote first",
 )
@@ -146,7 +146,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             input_value_type=InputValueTypes.NUMBER,
                             default_value=20,
                         ),
-                        _SHOW_FILES_CHANGED_FLAG,
+                        _SHOW_FILES_CHANGED_ARG,
                     ],
                 ),
                 manage_cli.Command(
@@ -155,8 +155,8 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     fn=git_inspection.show_commits_on_branch,
                     args=[
                         _BASE_ARG,
-                        _SHOW_FILES_CHANGED_FLAG,
-                        _NO_FETCH_FLAG,
+                        _SHOW_FILES_CHANGED_ARG,
+                        _NO_FETCH_ARG,
                     ],
                 ),
             ],
@@ -174,7 +174,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             description="the commit to show, e.g. a hash or HEAD~1",
                             input_value_type=InputValueTypes.COMMIT,
                         ),
-                        _WORD_DIFF_FLAG,
+                        _WORD_DIFF_ARG,
                     ],
                 ),
                 manage_cli.Command(
@@ -196,7 +196,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     fn=git_inspection.show_diff,
                     args=[
                         _PATH_ARG,
-                        _WORD_DIFF_FLAG,
+                        _WORD_DIFF_ARG,
                     ],
                 ),
                 manage_cli.Command(
@@ -209,7 +209,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             description="the untracked file to show",
                             input_value_type=InputValueTypes.PATHSPEC,
                         ),
-                        _WORD_DIFF_FLAG,
+                        _WORD_DIFF_ARG,
                     ],
                 ),
                 manage_cli.Command(
@@ -233,7 +233,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             description="list only the names of the changed files",
                         ),
                         _PATH_ARG,
-                        _WORD_DIFF_FLAG,
+                        _WORD_DIFF_ARG,
                     ],
                 ),
                 manage_cli.Command(
@@ -246,9 +246,9 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             long_arg_name="name-only",
                             description="list only the names of the changed files",
                         ),
-                        _NO_FETCH_FLAG,
+                        _NO_FETCH_ARG,
                         _PATH_ARG,
-                        _WORD_DIFF_FLAG,
+                        _WORD_DIFF_ARG,
                     ],
                 ),
             ],
@@ -656,7 +656,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             description="only repos active in the last N days; counts commits per repo",
                             input_value_type=InputValueTypes.NUMBER,
                         ),
-                        _NO_FETCH_FLAG,
+                        _NO_FETCH_ARG,
                         cmd_args.FlagArgument(
                             long_arg_name="pull",
                             description=
