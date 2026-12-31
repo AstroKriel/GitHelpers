@@ -52,7 +52,7 @@ def test_dry_run_squash_merge_leaves_head_unchanged(
     vtest_helpers.make_commit(make_repo_, msg="dry commit", filename="dry.txt")
     vtest_helpers.git(["checkout", "main"], cwd=make_repo_)
     commit_hash_before = vtest_helpers.head_commit_hash(make_repo_)
-    _run_dry(["squash-merge", "dry-target"])
+    _run_dry(["squash-merge", "--branch", "dry-target"])
     assert vtest_helpers.head_commit_hash(make_repo_) == commit_hash_before
     assert not (make_repo_ / "dry.txt").exists()
 
@@ -138,7 +138,7 @@ def test_dry_run_create_branch_from_remote_creates_no_branch(
 ) -> None:
     repo_dir, _ = make_repo_with_remote
     before = vtest_helpers.local_branches(repo_dir)
-    _run_dry(["create-branch-from-remote", "new-feature", "origin/main"])
+    _run_dry(["create-branch-from-remote", "--branch", "new-feature", "--base", "origin/main"])
     assert vtest_helpers.local_branches(repo_dir) == before
 
 
@@ -146,7 +146,7 @@ def test_dry_run_track_remote_branch_creates_no_branch(
     make_repo_with_remote: tuple[Path, Path],
 ) -> None:
     repo_dir, _ = make_repo_with_remote
-    _run_dry(["track-remote-branch", "origin/main", "tracked-main"])
+    _run_dry(["track-remote-branch", "--remote-branch", "origin/main", "--local-branch", "tracked-main"])
     assert "tracked-main" not in vtest_helpers.local_branches(repo_dir)
 
 
@@ -169,7 +169,7 @@ def test_dry_run_create_worktree_with_base_creates_no_worktree(
     make_repo_with_remote: tuple[Path, Path],
 ) -> None:
     repo_dir, _ = make_repo_with_remote
-    _run_dry(["create-worktree", "feature", "--base", "origin/main"])
+    _run_dry(["create-worktree", "--branch", "feature", "--base", "origin/main"])
     worktree_path = repo_dir.parent / f"{repo_dir.name}-worktrees" / "feature"
     assert not worktree_path.exists()
     assert "feature" not in vtest_helpers.local_branches(repo_dir)

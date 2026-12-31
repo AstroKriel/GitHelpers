@@ -53,7 +53,7 @@ uv tool uninstall git_helpers
 
 Run any command from inside a git repo. Use `git_helpers --help` to see all available commands, or `git_helpers <command> --help` for details on a specific command.
 
-In the listings below, `<arg>` means a required positional argument, `[arg]` means optional, and `[--flag]` means an optional flag.
+In the listings below, `<arg>` means a required positional argument, `[arg]` means optional, and `[--flag]` means an optional flag. A command that takes several values takes each one by its name; one that takes a single value takes it directly.
 
 **Inspecting tracking state**
 ```bash
@@ -104,35 +104,35 @@ git_helpers sync-branch [remote/branch]  # bring the current branch up to date w
 
 **Managing branches**
 ```bash
-git_helpers create-branch-from-default <name>                 # create and push a new branch from the remote default (e.g. origin/main)
-git_helpers create-branch-from-remote <name> <remote/branch>  # create and push a new branch from a specific remote branch
-git_helpers track-remote-branch <remote/branch> [name]        # create a local tracking branch for an existing remote branch and check it out
-git_helpers squash-merge <branch> [--message msg]             # squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message
-git_helpers delete-local-branch <name>                        # delete a local branch safely (refuses if it has unmerged commits)
-git_helpers prune-gone-locals                                 # delete local branches whose remote counterpart has been deleted; force-deletes one only if a remote default branch already has its change (e.g. squash-merged); keeps the rest and reports them
-git_helpers force-delete-gone                                 # force-delete (-D) all [gone] local branches regardless of merge status, including unmerged work; prune-gone-locals already deletes the squash-merged ones
-git_helpers prune-merged-locals [remote/branch]               # delete local branches whose commits are already in the base branch; keeps main, master, and the default branch of every remote
-git_helpers cleanup-local-branches [remote/branch]            # delete all gone and merged local branches in one step
-git_helpers prune-merged-remotes [remote/branch]              # delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; keeps main, master, and the remote default; asks first
-git_helpers delete-remote-branch <remote/branch>              # delete one branch from its remote, showing its tip commit first so it can be restored; asks first
-git_helpers rename-branch <new-name>                          # rename the current branch; moves and relinks its worktree if it sits where create-worktree puts it, otherwise leaves it in place
+git_helpers create-branch-from-default <name>                                        # create and push a new branch from the remote default (e.g. origin/main)
+git_helpers create-branch-from-remote --branch name --base remote/branch             # create and push a new branch from a specific remote branch
+git_helpers track-remote-branch --remote-branch remote/branch [--local-branch name]  # create a local tracking branch for an existing remote branch and check it out
+git_helpers squash-merge --branch branch [--message msg]                             # squash a local branch into the current branch as one commit, without pushing; if the branch has one commit, the squash commit reuses its message; if it has several, give the squash commit its message with --message
+git_helpers delete-local-branch <name>                                               # delete a local branch safely (refuses if it has unmerged commits)
+git_helpers prune-gone-locals                                                        # delete local branches whose remote counterpart has been deleted; force-deletes one only if a remote default branch already has its change (e.g. squash-merged); keeps the rest and reports them
+git_helpers force-delete-gone                                                        # force-delete (-D) all [gone] local branches regardless of merge status, including unmerged work; prune-gone-locals already deletes the squash-merged ones
+git_helpers prune-merged-locals [remote/branch]                                      # delete local branches whose commits are already in the base branch; keeps main, master, and the default branch of every remote
+git_helpers cleanup-local-branches [remote/branch]                                   # delete all gone and merged local branches in one step
+git_helpers prune-merged-remotes [remote/branch]                                     # delete remote branches merged into the base, including exact squash merges; branches rebased or edited before their squash are kept and listed for delete-remote-branch; keeps main, master, and the remote default; asks first
+git_helpers delete-remote-branch <remote/branch>                                     # delete one branch from its remote, showing its tip commit first so it can be restored; asks first
+git_helpers rename-branch <new-name>                                                 # rename the current branch; moves and relinks its worktree if it sits where create-worktree puts it, otherwise leaves it in place
 ```
 
 **Managing worktrees**
 ```bash
-git_helpers create-worktree <branch> [path] [--base ref]  # create a worktree for a branch; initialise submodules; set upstream tracking if the remote branch exists, otherwise prompt to push
-                                                          # path defaults to ../<repo>-worktrees/<branch-slug> beside the main checkout (for a submodule, beside its checkout); other commands accept worktrees anywhere
-                                                          # with --base, creates <branch> fresh from ref (e.g. upstream/development) instead of worktree-ing an existing branch
-git_helpers remove-worktree <branch>                      # remove a worktree and delete its local branch; force-deletes it only if its change is in the main checkout branch (e.g. squash-merged) or its pushed remote branch was deleted; a never-pushed, unmerged branch is kept
-git_helpers prune-worktrees                               # remove all worktrees whose upstream branch has been deleted and delete their local branches; keeps a branch whose change is not in a remote default branch
+git_helpers create-worktree --branch branch [--path path] [--base ref]  # create a worktree for a branch; initialise submodules; set upstream tracking if the remote branch exists, otherwise prompt to push
+                                                                        # --path defaults to ../<repo>-worktrees/<branch-slug> beside the main checkout (for a submodule, beside its checkout); other commands accept worktrees anywhere
+                                                                        # with --base, creates the branch fresh from ref (e.g. upstream/development) instead of worktree-ing an existing branch
+git_helpers remove-worktree <branch>                                    # remove a worktree and delete its local branch; force-deletes it only if its change is in the main checkout branch (e.g. squash-merged) or its pushed remote branch was deleted; a never-pushed, unmerged branch is kept
+git_helpers prune-worktrees                                             # remove all worktrees whose upstream branch has been deleted and delete their local branches; keeps a branch whose change is not in a remote default branch
 ```
 
 **Submodules**
 ```bash
-git_helpers show-submodules-status               # show the current state of each submodule (commit hash and init status)
-git_helpers update-submodules                    # update all submodules to their latest commit on the tracked branch
-git_helpers fix-submodule <path> [branch]        # repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)
-git_helpers add-submodule <url> <name> [branch]  # add a new submodule tracking its default branch and commit the result
+git_helpers show-submodules-status                                 # show the current state of each submodule (commit hash and init status)
+git_helpers update-submodules                                      # update all submodules to their latest commit on the tracked branch
+git_helpers fix-submodule --path path [--branch branch]            # repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)
+git_helpers add-submodule --url url --name name [--branch branch]  # add a new submodule tracking its default branch and commit the result
 ```
 
 **Summary**

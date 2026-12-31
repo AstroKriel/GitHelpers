@@ -132,38 +132,38 @@ def cmd_update_submodules() -> None:
 
 def cmd_fix_submodule(
     *,
-    submodule_path: str,
-    branch_name: str | None = None,
+    path: str,
+    branch: str | None = None,
 ) -> None:
     """Repair a submodule stuck in detached HEAD: checkout default branch, pull, bump parent pointer."""
     repo_state.require_repo()
-    if branch_name is None:
+    if branch is None:
         manage_log.log_task("reading tracked branch from .gitmodules")
-        branch_name = _read_gitmodules_branch(submodule_path)
-    if branch_name is None:
+        branch = _read_gitmodules_branch(path)
+    if branch is None:
         manage_log.log_task("detecting default branch of the submodule")
-        branch_name = _detect_default_branch_from_local(submodule_path)
-    if branch_name is None:
+        branch = _detect_default_branch_from_local(path)
+    if branch is None:
         manage_log.exit_with_error(
-            f"could not detect tracked branch for '{submodule_path}'; "
-            "pass it explicitly: fix-submodule <path> <branch>",
+            f"could not detect tracked branch for '{path}'; "
+            "pass it explicitly: fix-submodule --path <path> --branch <branch>",
         )
-    manage_log.log_task(f"checking out {branch_name} inside the submodule")
+    manage_log.log_task(f"checking out {branch} inside the submodule")
     ## `git -C <path>` runs the command as if cwd were <path>; avoids needing
     ## to actually cd in and out of the submodule directory.
     cmd_checkout_branch = [
         "git",
         "-C",
-        submodule_path,
+        path,
         "checkout",
-        branch_name,
+        branch,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_checkout_branch)
     manage_log.log_task("pulling latest commits inside the submodule")
     cmd_pull_submodule = [
         "git",
         "-C",
-        submodule_path,
+        path,
         "pull",
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_pull_submodule)
@@ -172,7 +172,7 @@ def cmd_fix_submodule(
     cmd_stage_submodule = [
         "git",
         "add",
-        submodule_path,
+        path,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_stage_submodule)
     manage_log.log_task("committing updated pointer in parent repo")
@@ -180,43 +180,43 @@ def cmd_fix_submodule(
         "git",
         "commit",
         "-m",
-        f"fix: update {submodule_path} pointer after repair",
+        f"fix: update {path} pointer after repair",
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_commit_pointer)
     manage_log.log_outcome(
-        f"repaired '{submodule_path}' and bumped parent pointer",
+        f"repaired '{path}' and bumped parent pointer",
         status=manage_log.OutcomeStatus.SUCCESS,
-        items={"branch": branch_name},
+        items={"branch": branch},
     )
 
 
 def cmd_add_submodule(
     *,
     url: str,
-    local_name: str,
-    branch_name: str | None = None,
+    name: str,
+    branch: str | None = None,
 ) -> None:
     """Add a new submodule, pin it to track its default branch, and commit .gitmodules + pointer."""
     repo_state.require_repo()
-    if branch_name is None:
+    if branch is None:
         manage_log.log_task("detecting default branch from remote")
-        branch_name = _detect_default_branch_from_url(url)
-        if branch_name is None:
+        branch = _detect_default_branch_from_url(url)
+        if branch is None:
             manage_log.exit_with_error(
                 f"could not detect default branch for '{url}'; "
-                "pass it explicitly: add-submodule <url> <name> <branch>",
+                "pass it explicitly: add-submodule --url <url> --name <name> --branch <branch>",
             )
     manage_log.log_task("adding submodule")
-    ## `submodule add` clones the remote into <local_name> and registers it in .gitmodules.
+    ## `submodule add` clones the remote into <name> and registers it in .gitmodules.
     cmd_add_submodule = [
         "git",
         "submodule",
         "add",
         url,
-        local_name,
+        name,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_add_submodule)
-    manage_log.log_task(f"setting tracked branch to {branch_name} in .gitmodules")
+    manage_log.log_task(f"setting tracked branch to {branch} in .gitmodules")
     ## record `branch = <branch>` so `git submodule update --remote` knows which
     ## branch to follow when pulling new commits.
     cmd_set_gitmodules_branch = [
@@ -224,8 +224,8 @@ def cmd_add_submodule(
         "config",
         "-f",
         ".gitmodules",
-        f"submodule.{local_name}.branch",
-        branch_name,
+        f"submodule.{name}.branch",
+        branch,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_set_gitmodules_branch)
     manage_log.log_task("staging .gitmodules and submodule pointer")
@@ -233,7 +233,7 @@ def cmd_add_submodule(
         "git",
         "add",
         ".gitmodules",
-        local_name,
+        name,
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_stage_gitmodules)
     manage_log.log_task("committing")
@@ -241,11 +241,11 @@ def cmd_add_submodule(
         "git",
         "commit",
         "-m",
-        f"add {local_name} submodule",
+        f"add {name} submodule",
     ]
     manage_shell.run_cmd_and_show_output(cmd_parts=cmd_commit_submodule)
     manage_log.log_outcome(
-        f"added submodule '{local_name}' tracking {branch_name}",
+        f"added submodule '{name}' tracking {branch}",
         status=manage_log.OutcomeStatus.SUCCESS,
         items={"url": url},
     )
