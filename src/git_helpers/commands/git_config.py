@@ -4,6 +4,9 @@
 ## === DEPENDENCIES
 ##
 
+## stdlib
+from pathlib import Path
+
 ## personal
 from huginn import manage_log, manage_shell
 
@@ -12,15 +15,27 @@ from huginn import manage_log, manage_shell
 ##
 
 
+def _get_gitconfig_path() -> str:
+    """
+    Return the path of ~/.gitconfig, the only global file this tool reads and writes.
+
+    With `--global`, git writes to ~/.config/git/config when ~/.gitconfig does not exist, and that file may
+    belong to another tool.
+    """
+    return str(Path.home() / ".gitconfig")
+
+
 def cmd_set_global_config() -> None:
     """Write pull-rebase and FF-first merge defaults, enable rerere, and set the default branch to main, in ~/.gitconfig."""
+    gitconfig_path = _get_gitconfig_path()
     ## pull.rebase=true: when pulling, replay local commits on top of the
     ## remote instead of creating a merge commit. Keeps history linear and
     ## is the right default for multi-device workflows.
     cmd_set_pull_rebase = [
         "git",
         "config",
-        "--global",
+        "--file",
+        gitconfig_path,
         "pull.rebase",
         "true",
     ]
@@ -30,7 +45,8 @@ def cmd_set_global_config() -> None:
     cmd_set_pull_ff = [
         "git",
         "config",
-        "--global",
+        "--file",
+        gitconfig_path,
         "pull.ff",
         "true",
     ]
@@ -38,7 +54,8 @@ def cmd_set_global_config() -> None:
     cmd_set_merge_ff = [
         "git",
         "config",
-        "--global",
+        "--file",
+        gitconfig_path,
         "merge.ff",
         "true",
     ]
@@ -48,7 +65,8 @@ def cmd_set_global_config() -> None:
     cmd_set_rerere = [
         "git",
         "config",
-        "--global",
+        "--file",
+        gitconfig_path,
         "rerere.enabled",
         "true",
     ]
@@ -58,7 +76,8 @@ def cmd_set_global_config() -> None:
     cmd_set_default_branch = [
         "git",
         "config",
-        "--global",
+        "--file",
+        gitconfig_path,
         "init.defaultBranch",
         "main",
     ]
@@ -71,6 +90,7 @@ def cmd_set_global_config() -> None:
 
 def show_global_config() -> None:
     """Print the current values of the git settings this module relies on."""
+    gitconfig_path = _get_gitconfig_path()
 
     ## inner helper to read one config key; returns "(unset)" rather than
     ## empty string so the display is always meaningful.
@@ -80,7 +100,8 @@ def show_global_config() -> None:
         cmd_read_global_config = [
             "git",
             "config",
-            "--global",
+            "--file",
+            gitconfig_path,
             "--get",
             key,
         ]
@@ -103,7 +124,7 @@ def show_global_config() -> None:
     manage_log.log_note(
         "to change these settings",
         items={
-            "edit by hand": "git config --global --edit",
+            "edit by hand": "git config --file ~/.gitconfig --edit",
             "install defaults": "git_helpers set-global-config",
         },
     )
