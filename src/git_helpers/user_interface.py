@@ -582,8 +582,14 @@ _SHOW_SUBMODULES_STATUS_CMD = manage_cli.Command(
 
 _UPDATE_SUBMODULES_CMD = manage_cli.Command(
     name="update-submodules",
-    description="update all submodules to their latest commit on the tracked branch",
+    description="update every submodule that has a branch in .gitmodules to its latest commit; leave the others alone",
     fn=git_submodules.cmd_update_submodules,
+)
+
+_RECORD_SUBMODULES_CMD = manage_cli.Command(
+    name="record-submodules",
+    description="commit the new position of every submodule that has a branch and moved, innermost repo first",
+    fn=git_submodules.cmd_record_submodules,
 )
 
 _FIX_SUBMODULE_CMD = manage_cli.Command(
@@ -608,7 +614,7 @@ _FIX_SUBMODULE_CMD = manage_cli.Command(
 
 _ADD_SUBMODULE_CMD = manage_cli.Command(
     name="add-submodule",
-    description="add a new submodule tracking its default branch and commit the result",
+    description="add a new submodule, tracking its default branch or pinned, and commit the result",
     fn=git_submodules.cmd_add_submodule,
     args=[
         cmd_args.NamedArgument(
@@ -627,6 +633,40 @@ _ADD_SUBMODULE_CMD = manage_cli.Command(
             long_arg_name="branch",
             description="the branch to track (default: the default branch of the repo)",
             input_value_type=InputValueTypes.BRANCH,
+        ),
+        cmd_args.FlagArgument(
+            long_arg_name="pinned",
+            description="track no branch, so that update-submodules leaves it at its version",
+        ),
+        cmd_args.FlagArgument(
+            long_arg_name="private",
+            description="mark it private, so that a clone skips it but still lists it",
+        ),
+    ],
+)
+
+_MARK_SUBMODULE_PRIVATE_CMD = manage_cli.Command(
+    name="mark-submodule-private",
+    description="make a clone skip a submodule, while it stays listed, and commit that",
+    fn=git_submodules.cmd_mark_submodule_private,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="path",
+            description="the path of the submodule",
+            input_value_type=InputValueTypes.PATHSPEC,
+        ),
+    ],
+)
+
+_MARK_SUBMODULE_PUBLIC_CMD = manage_cli.Command(
+    name="mark-submodule-public",
+    description="reverse mark-submodule-private, so that a clone fills the submodule again, and commit that",
+    fn=git_submodules.cmd_mark_submodule_public,
+    args=[
+        cmd_args.PositionalArgument(
+            param_name="path",
+            description="the path of the submodule",
+            input_value_type=InputValueTypes.PATHSPEC,
         ),
     ],
 )
@@ -768,8 +808,11 @@ _SUBMODULES_GROUP = manage_cli.CommandGroup(
     cmds=[
         _SHOW_SUBMODULES_STATUS_CMD,
         _UPDATE_SUBMODULES_CMD,
+        _RECORD_SUBMODULES_CMD,
         _FIX_SUBMODULE_CMD,
         _ADD_SUBMODULE_CMD,
+        _MARK_SUBMODULE_PRIVATE_CMD,
+        _MARK_SUBMODULE_PUBLIC_CMD,
     ],
 )
 

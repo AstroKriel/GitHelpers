@@ -75,13 +75,15 @@ def test_fix_submodule_with_explicit_branch_restores_tracked_branch(
 def test_fix_submodule_with_explicit_branch_commits_pointer_in_parent(
     make_repo_with_submodule: tuple[Path, Path],
 ) -> None:
-    parent, _ = make_repo_with_submodule
+    parent, sub_dir = make_repo_with_submodule
+    old_hash = vtest_helpers.git(["rev-parse", "HEAD"], cwd=sub_dir).stdout[:7]
     git_submodules.cmd_fix_submodule(
         path="sub",
         branch="main",
     )
-    msg = vtest_helpers.git(["log", "-1", "--format=%s"], cwd=parent).stdout.strip()
-    assert msg == "fix: update sub pointer after repair"
+    new_hash = vtest_helpers.git(["rev-parse", "HEAD"], cwd=sub_dir).stdout[:7]
+    assert old_hash != new_hash
+    assert vtest_helpers.current_commit_msg(parent) == f"bump-dep(sub): {old_hash} -> {new_hash}."
 
 
 def test_fix_submodule_reads_branch_from_gitmodules(
@@ -177,7 +179,7 @@ def test_add_submodule_with_explicit_branch_creates_commit(
         branch="main",
     )
     msg = vtest_helpers.git(["log", "-1", "--format=%s"], cwd=make_repo_).stdout.strip()
-    assert msg == "add sub submodule"
+    assert msg == "add-dep(sub): a bookmark on main."
 
 
 def test_add_submodule_auto_detects_branch_from_remote(
