@@ -129,11 +129,26 @@ git_helpers prune-worktrees                                             # remove
 
 **Submodules**
 ```bash
-git_helpers show-submodules-status                                 # show the current state of each submodule (commit hash and init status)
-git_helpers update-submodules                                      # update all submodules to their latest commit on the tracked branch
-git_helpers fix-submodule --path path [--branch branch]            # repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)
-git_helpers add-submodule --url url --name name [--branch branch]  # add a new submodule tracking its default branch and commit the result
+git_helpers show-submodules-status                                                        # show the current state of each submodule (commit hash and init status)
+git_helpers update-submodules                                                             # bring every bookmark up to date with its branch, also inside other submodules; leaves pins, other branches, and unpublished work alone
+git_helpers record-submodules                                                             # commit the new position of every bookmark that moved, innermost repo first; pushes nothing
+git_helpers fix-submodule --path path [--branch branch]                                   # repair a submodule in detached HEAD state (auto-detects branch, pulls, updates parent pointer)
+git_helpers add-submodule --url url --name name [--branch branch | --pinned] [--private]  # add a new submodule and commit the result; a bookmark on its default branch unless given --branch or --pinned
+git_helpers mark-submodule-private <path>                                                 # make a clone skip a submodule, while it stays listed, and commit that
+git_helpers mark-submodule-public <path>                                                  # reverse mark-submodule-private; a clone fills the submodule again
 ```
+
+Two settings in `.gitmodules` say how a submodule is used, and these commands follow them:
+
+| Setting | Meaning |
+|---|---|
+| `branch = <name>` | a bookmark: it shows where the work is, so `update-submodules` and `record-submodules` move it |
+| no `branch` | a pin: it holds a version that other work relies on, so they leave it alone |
+| `update = none` | private: a clone skips it, and its folder stays empty until it is filled with `git submodule update --init --checkout <path>` |
+
+`add-submodule` stores the address as `../<repo>.git` when the repo has the same host and owner as the one you add it to, so that a clone over HTTPS needs no SSH key.
+
+> **Note:** marking a submodule private or public does not change who can open its repo; set that on the host, e.g. GitHub. A clone made while it was private keeps skipping it, and `update-submodules` then shows the command that fills it.
 
 **Summary**
 ```bash
@@ -208,6 +223,7 @@ GitHelpers/
 │   └── git_helpers/
 │       ├── user_interface.py  # [entrypoint] the command table and main()
 │       ├── repo_state.py  # [internal] repo state queries and guards
+│       ├── submodule_state.py  # [internal] what .gitmodules says about each submodule, and where it is
 │       ├── fetch_refs.py  # [internal] the fetch shared by commands that read a remote branch
 │       ├── delete_local_branch.py  # [internal] the one place local branches are deleted
 │       ├── commands/
